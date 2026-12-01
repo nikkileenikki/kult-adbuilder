@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { animationToScript, num } from './animationSpec.js'
+import { animationToScript, needsTextSplit, textSplitScript, num } from './animationSpec.js'
 
 function buildElementCSS(el) {
   const styles = [
@@ -126,6 +126,9 @@ function buildAnimationJS(elements, stopPoints, animDuration, animLoop) {
   // to loop 3 times looped in the editor's preview but played once in the real ad.
   const loops = Math.max(1, Math.min(999, Math.round(num(animLoop, 1))))
   const lines = [`tl = gsap.timeline({ repeat: ${loops - 1} });`]
+  // Text reveals animate letters/words, so the banner carries the same splitter the
+  // editor uses (only when one is used — other banners' scripts are unchanged).
+  if (needsTextSplit(elements)) lines.unshift(textSplitScript())
   elements.forEach((el) => {
     if (!el.visible) return
     // What each animation type does lives in animationSpec.js, shared with the editor's

@@ -31,6 +31,12 @@ decisions the user would want a say in.
   real banner (HTML + CSS + GSAP JS) and is the single code path behind both
   Preview and the Flashtalking ZIP export. Treat changes there as high-risk —
   it fails silently and it's JS writing JS.
+- `src/utils/animationSpec.js` defines every animation type once, as plain-data
+  GSAP tweens used by both the timeline preview and the export. Add or change
+  animation types there, not in Timeline.jsx or exportBanner.js.
+- `src/utils/textSplit.js`'s `splitText` is embedded into exported banners as
+  source (`splitText.toString()`), so it must stay fully self-contained: no
+  imports, no references to anything outside the function.
 - `src/utils/exportVideo.js` sits strictly on top of that, consuming
   `buildPreviewHtml()` output to render MP4s. It must not need changes to the
   banner pipeline.

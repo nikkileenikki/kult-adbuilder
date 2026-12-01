@@ -1,7 +1,8 @@
-import React, { useRef, useCallback, useState } from 'react'
+import React, { useRef, useCallback, useState, useLayoutEffect } from 'react'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
+import { restoreSplitText } from '../../utils/textSplit.js'
 import ResizeHandle from './ResizeHandle.jsx'
 
 const SNAP_THRESHOLD = 6
@@ -93,12 +94,22 @@ export default function CanvasElement({ element, canvasWidth, canvasHeight }) {
     window.addEventListener('mouseup', onUp)
   }, [element, editingText, setSelected, updateElement, saveState, elements, canvasWidth, canvasHeight, setSnapLines, clearSnapLines])
 
+  // A text reveal in the timeline preview splits this layer's text into letter/word
+  // spans (utils/textSplit.js), which stay in place while the preview is paused. React
+  // only knows the original text node, so before the text is edited, or after it
+  // changes, that node is put back — otherwise the new text would go into a node that
+  // is no longer on the page and the canvas would keep showing the old letters.
+  useLayoutEffect(() => {
+    if (element.type === 'text') restoreSplitText(document.getElementById(element.id))
+  }, [element.type, element.id, element.text])
+
   const onDoubleClick = useCallback((e) => {
     if (element.type !== 'text') return
     e.stopPropagation()
+    restoreSplitText(document.getElementById(element.id))
     setEditingText(true)
     setTimeout(() => textRef.current?.focus(), 0)
-  }, [element.type])
+  }, [element.type, element.id])
 
   const onTextBlur = useCallback((e) => {
     updateElement(element.id, { text: e.target.innerText })

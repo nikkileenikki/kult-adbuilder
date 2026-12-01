@@ -12,7 +12,11 @@
 // Each animation becomes a list of plain-data GSAP calls:
 //   { method: 'set' | 'to' | 'fromTo', from?: {...}, vars: {...}, position: seconds }
 // Everything in `from`/`vars` is JSON-safe (numbers and strings only), which is what
-// lets exportBanner write it out with JSON.stringify.
+// lets exportBanner write it out with JSON.stringify. A tween may also carry
+// `split: 'chars' | 'words'`: it then runs on the text's letters or words (see
+// textSplit.js) instead of the element itself.
+
+import { splitText } from './textSplit.js'
 
 // A stored value as a finite number, or the fallback when it's missing, blank or not
 // a number. (null/undefined/'' count as missing, matching the old `??` defaults while
@@ -126,11 +130,63 @@ export function animationTweens(anim, el) {
       const a = 15 * strength
       return [cycle({ '30%': { y: rel(-a) }, '50%': { y: rel(a) }, '65%': { y: rel(-0.4 * a) }, '80%': { y: rel(0.4 * a) }, '100%': {} }, 'power1.inOut')]
     }
+    // Text reveals: the text is split into letters or words (utils/textSplit.js) and
+    // each piece plays in turn. One piece's own duration plus the stagger spread across
+    // all of them adds up to the animation's duration, so its timeline bar is accurate
+    // whatever the text's length. Pieces fade to fully opaque — the layer's own opacity
+    // still applies on top, from the layer itself. Repeat (in `timing`) repeats the
+    // whole sequence, not each piece, in both GSAP versions in use.
+    case 'revealLetters':
+    case 'revealWords':
+    case 'typewriter': {
+      if (el?.type !== 'text') return []
+      const words = anim.type === 'revealWords'
+      const piece = anim.type === 'typewriter' ? Math.min(0.01, duration) : round3(duration * (words ? 0.4 : 0.25))
+      const reveal = { duration: piece, stagger: { amount: round3(Math.max(0, duration - piece)) } }
+      return [{
+        method: 'fromTo',
+        split: words ? 'words' : 'chars',
+        from: words ? { autoAlpha: 0, yPercent: 60 } : { autoAlpha: 0 },
+        vars: { ...(words ? { autoAlpha: 1, yPercent: 0 } : { autoAlpha: 1 }), ...timing, ...reveal },
+        position,
+      }]
+    }
+    // Keyframes: the layer moves through a series of poses (position offset, scale,
+    // rotation, opacity) — a motion path when only x/y change. Like the other
+    // entrances, it sits at its first pose from the start until it plays. The chosen
+    // ease applies between each pair of poses.
+    case 'keyframes': {
+      const steps = keyframeSteps(anim.keyframes)
+      if (steps.length < 2) return []
+      const pose = (s) => ({ x: s.x, y: s.y, scale: s.scale, rotation: s.rotation, autoAlpha: round3((s.opacity / 100) * opacity) })
+      const frames = {}
+      steps.slice(1).forEach((s) => { frames[`${s.at}%`] = pose(s) })
+      return [...pivot, { method: 'fromTo', from: pose(steps[0]), vars: { keyframes: { ...frames, easeEach: ease }, ...timing, ease: 'none' }, position }]
+    }
     default:             return []
   }
 }
 
 const round3 = (n) => Math.round(n * 1000) / 1000
+
+// A keyframe animation's stored steps, cleaned up: numbers only, at most 12, ordered
+// by time, the first at 0% and the last at 100%, no two at the same time.
+export function keyframeSteps(list) {
+  if (!Array.isArray(list)) return []
+  const clean = list.slice(0, 12).filter((s) => s && typeof s === 'object').map((s) => ({
+    at: Math.max(0, Math.min(100, round3(num(s.at, 0)))),
+    x: round3(num(s.x, 0)),
+    y: round3(num(s.y, 0)),
+    scale: round3(Math.max(0, num(s.scale, 1))),
+    rotation: round3(num(s.rotation, 0)),
+    opacity: Math.max(0, Math.min(100, round3(num(s.opacity, 100)))),
+  }))
+  if (clean.length < 2) return clean
+  clean.sort((a, b) => a.at - b.at)
+  clean[0].at = 0
+  clean[clean.length - 1].at = 100
+  return clean.filter((s, i) => i === clean.length - 1 || s.at !== clean[i + 1].at)
+}
 
 // Repeat settings for an animation, and the total time it occupies on the timeline.
 export function repeatInfo(anim, duration = Math.max(0.01, num(anim.duration, 1) || 1)) {
@@ -143,9 +199,28 @@ export function repeatInfo(anim, duration = Math.max(0.01, num(anim.duration, 1)
 // Runs an animation's tweens on a live GSAP timeline (the editor preview).
 export function addAnimationToTimeline(tl, target, anim, el) {
   for (const tw of animationTweens(anim, el)) {
-    if (tw.method === 'fromTo') tl.fromTo(target, tw.from, tw.vars, tw.position)
-    else tl[tw.method](target, tw.vars, tw.position)
+    // A text reveal's tween runs on the text's letters or words rather than the layer.
+    const t = tw.split ? splitText(target, tw.split) : target
+    if (tw.split && !t.length) continue
+    if (tw.method === 'fromTo') tl.fromTo(t, tw.from, tw.vars, tw.position)
+    else tl[tw.method](t, tw.vars, tw.position)
   }
+}
+
+// Whether any of these elements' animations needs the text splitter in the exported
+// banner's script.
+export function needsTextSplit(elements) {
+  return (elements || []).some((el) => el.visible && (el.animations || []).some((a) => animationTweens(a, el).some((tw) => tw.split)))
+}
+
+// The splitter as a script statement for the exported banner: the same function the
+// preview runs (textSplit.js), defined as `ktSplitText`. Its source is wrapped in
+// parentheses and assigned, so it works whatever name a minifier gave it.
+export function textSplitScript() {
+  const src = splitText.toString()
+  // Never expected; guards the <script> it is written into.
+  if (/<\/script/i.test(src)) throw new Error('text splitter source cannot be embedded')
+  return `var ktSplitText = (${src});`
 }
 
 // JSON is valid JavaScript object-literal syntax; `<` is escaped so a value can never
@@ -156,7 +231,11 @@ const literal = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c')
 // `targetExpr` is a JavaScript expression for the element, e.g.
 // "document.getElementById('text_1')".
 export function animationToScript(targetExpr, anim, el) {
-  return animationTweens(anim, el).map((tw) => (tw.method === 'fromTo'
-    ? `tl.fromTo(${targetExpr},${literal(tw.from)},${literal(tw.vars)},${tw.position});`
-    : `tl.${tw.method}(${targetExpr},${literal(tw.vars)},${tw.position});`))
+  return animationTweens(anim, el).map((tw) => {
+    // `split` is only ever 'chars' or 'words' (set above, never from stored data).
+    const target = tw.split ? `ktSplitText(${targetExpr},${literal(tw.split)})` : targetExpr
+    return tw.method === 'fromTo'
+      ? `tl.fromTo(${target},${literal(tw.from)},${literal(tw.vars)},${tw.position});`
+      : `tl.${tw.method}(${target},${literal(tw.vars)},${tw.position});`
+  })
 }

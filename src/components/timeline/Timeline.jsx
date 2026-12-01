@@ -1,6 +1,7 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react'
 import gsap from 'gsap'
 import { addAnimationToTimeline, repeatInfo } from '../../utils/animationSpec.js'
+import { restoreSplitText } from '../../utils/textSplit.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
@@ -63,6 +64,8 @@ export default function Timeline() {
     elements.forEach((el) => {
       const dom = document.getElementById(el.id)
       if (dom) {
+        // Text reveals split the text into letter/word spans; put the real text back.
+        restoreSplitText(dom)
         gsap.killTweensOf(dom)
         // Every property any animation type can touch (see animationSpec.js) — one left
         // out here stays stuck on the canvas after Stop: clipPath (wipe), filter (blur).
