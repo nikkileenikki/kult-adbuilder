@@ -9,7 +9,12 @@ export async function onRequestPost({ request, env }) {
   }
 
   const body = await request.json()
-  const { library_id: libraryId, video_source: videoSource, name, width, height } = body
+  const { library_id: libraryId, video_source: videoSource, width, height } = body
+  // No spaces in output names (each becomes "_"), and no "/" or "\", since the
+  // name is used as the path in "<library>/<name>". Mirrors sanitizeOutputName in
+  // src/utils/videoTranscode.js, re-applied here so nothing else can bypass it.
+  const name = String(body.name ?? '').trim().replace(/\s/g, '_').replace(/[/\\]/g, '')
+  const settings = cleanSettings(body.settings)
 
   if (!libraryId) return json({ error: 'library_id is required' }, 400)
   if (!videoSource) return json({ error: 'video_source is required' }, 400)
@@ -18,43 +23,47 @@ export async function onRequestPost({ request, env }) {
   const basic = btoa(`${env.FT_EMAIL}:${env.FT_PASSWORD}`)
   const authHeader = { Authorization: `Basic ${basic}` }
 
-  const item = {
-    advvast: false,
-    name,
-    type: 'job:encode_video',
-    overwrite: false,
-    videoSource: String(videoSource),
+  const buildRequest = (frameRate) => {
+    const item = {
+      advvast: false,
+      name,
+      type: 'job:encode_video',
+      overwrite: false,
+      videoSource: String(videoSource),
+    }
+    if (width) item.width = Number(width)
+    if (height) item.height = Number(height)
+    if (width && height) {
+      const encode = {
+        width: Number(width),
+        height: Number(height),
+        audio_bitrate: settings.audioBitrate,
+        audio_gain: settings.audioGain,
+        video_bitrate: settings.videoBitrate,
+        audio_sample_rate: String(settings.audioSampleRate),
+        audio_loudness_level: 0,
+      }
+      // Frame rate "unchanged" leaves the field out so the source's own rate is kept.
+      if (frameRate !== undefined) encode.frame_rate = frameRate
+      item.customEncodes = [encode]
+    }
+    return { advvast: false, overwrite: false, type: 'job:encode_video', items: [item] }
   }
-  if (width) item.width = Number(width)
-  if (height) item.height = Number(height)
-
-  if (width && height) {
-    // 550kbps video + 64kbps audio = 614kbps total -> ~2.3MB for a 30s clip (614*30/8/1024).
-    // Tuned to land in the 2-2.5MB target for typical 30s durations; longer clips will run larger.
-    item.customEncodes = [{
-      width: Number(width),
-      height: Number(height),
-      audio_bitrate: 64,
-      audio_gain: 0,
-      video_bitrate: 550,
-      frame_rate: 25,
-      audio_sample_rate: '32000',
-      audio_loudness_level: 0,
-    }]
-  }
-
-  const requestBody = {
-    advvast: false,
-    overwrite: false,
-    type: 'job:encode_video',
-    items: [item],
-  }
-
-  const encodeRes = await fetch(`${FT_BASE}/creative-libraries/${libraryId}/asset/video/encode-many`, {
+  const send = (requestBody) => fetch(`${FT_BASE}/creative-libraries/${libraryId}/asset/video/encode-many`, {
     method: 'POST',
     headers: { ...authHeader, 'Content-Type': 'application/json' },
     body: JSON.stringify(requestBody),
   })
+
+  let requestBody = buildRequest(settings.frameRate ?? undefined)
+  let encodeRes = await send(requestBody)
+  // Flashtalking's schema isn't published. If it refuses an encode with no frame rate,
+  // try once more with 0, the other usual way of saying "keep the source's rate".
+  // A rejected request creates nothing, so the retry can't produce a duplicate.
+  if (!encodeRes.ok && settings.frameRate == null && encodeRes.status >= 400 && encodeRes.status < 500 && width && height) {
+    requestBody = buildRequest(0)
+    encodeRes = await send(requestBody)
+  }
 
   if (!encodeRes.ok) {
     const text = await encodeRes.text()
@@ -70,6 +79,26 @@ export async function onRequestPost({ request, env }) {
 
   // Return jobId immediately — client polls /api/flashtalking/video-job for status
   return json({ ok: true, jobId, phase: 'encode' })
+}
+
+// The encode settings the client sends (see src/utils/videoTranscode.js), checked
+// again here. Anything missing or out of range falls back to the preferred value.
+const DEFAULTS = { videoBitrate: 700, audioBitrate: 96, audioSampleRate: 32000, audioGain: 0, frameRate: null }
+const AUDIO_BITRATES = [32, 48, 64, 96, 128, 160, 192, 256, 320]
+const AUDIO_SAMPLE_RATES = [22050, 32000, 44100, 48000]
+const AUDIO_GAINS = [-10, -6, -3, 0, 3, 6, 10]
+const FRAME_RATES = [15, 23.976, 24, 25, 29.97, 30, 50, 60]
+function cleanSettings(s) {
+  s = s && typeof s === 'object' ? s : {}
+  const pick = (v, list, fallback) => (list.includes(Number(v)) ? Number(v) : fallback)
+  const vb = Math.round(Number(s.videoBitrate))
+  return {
+    videoBitrate: vb >= 100 && vb <= 10000 ? vb : DEFAULTS.videoBitrate,
+    audioBitrate: pick(s.audioBitrate, AUDIO_BITRATES, DEFAULTS.audioBitrate),
+    audioSampleRate: pick(s.audioSampleRate, AUDIO_SAMPLE_RATES, DEFAULTS.audioSampleRate),
+    audioGain: pick(s.audioGain, AUDIO_GAINS, DEFAULTS.audioGain),
+    frameRate: s.frameRate == null || s.frameRate === '' ? null : pick(s.frameRate, FRAME_RATES, null),
+  }
 }
 
 async function getSession(request, env) {

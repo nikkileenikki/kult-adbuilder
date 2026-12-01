@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react'
 import { useUiStore } from '../../store/uiStore.js'
 import { useAuthStore } from '../../store/authStore.js'
+import { startTranscode } from '../../utils/videoTranscode.js'
 import VideoLibraryModal from './VideoLibraryModal.jsx'
 
 const MAX_FILE_MB = 100
@@ -91,56 +92,26 @@ export default function VideoAssetsModal({ onClose }) {
     }
   }
 
-  const handleTranscode = async (video, targetHeight, qualityLabel, targetWidth) => {
+  // `options` carries the Advanced panel's output name and encode settings.
+  const handleTranscode = async (video, targetHeight, qualityLabel, targetWidth, options = {}) => {
     if (!ftLibrary) return
     setEncodingId(video.id)
     setUploadStatus({ type: 'info', message: `Encoding ${video.name}…` })
-
-    // A caller-supplied width (custom W×H) is used as-is; otherwise derive width from
-    // the source's own aspect ratio so preset quality levels don't distort the video.
-    let width = video.width
-    let height = video.height
-    if (targetWidth && targetHeight) {
-      width = Math.round(targetWidth / 2) * 2
-      height = Math.round(targetHeight / 2) * 2
-    } else if (targetHeight && video.width && video.height) {
-      height = targetHeight
-      width = Math.round((video.width / video.height) * targetHeight / 2) * 2
-    }
-
     try {
-      const rawBase = video.name.replace(/\.[^.]+$/, '')
-      const prefix = qualityLabel ? `${rawBase}-${qualityLabel}-` : `${rawBase}-`
-      let maxIndex = 0
-      transcoded.forEach((t) => {
-        if (t.name.startsWith(prefix)) {
-          const suffix = t.name.slice(prefix.length)
-          const n = parseInt(suffix, 10)
-          if (!isNaN(n) && n > maxIndex) maxIndex = n
-        }
+      const name = await startTranscode({
+        token, libraryId: ftLibrary.id, video, targetHeight, qualityLabel, targetWidth, transcoded,
+        outputName: options.outputName, settings: options.settings,
       })
-      const nameBase = `${prefix}${maxIndex + 1}`
-
-      const encodeRes = await fetch('/api/flashtalking/video-encode', {
-        method: 'POST',
-        headers: { ...authHeader, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          library_id: ftLibrary.id,
-          video_source: video.videoSource,
-          name: nameBase,
-          width,
-          height,
-        }),
-      })
-      const encodeData = await encodeRes.json()
-      if (!encodeRes.ok) throw new Error(encodeData.error || 'Encode failed')
-
-      setUploadStatus({ type: 'success', message: 'Transcoding started — it will appear under Transcoded once FT finishes.' })
+      // Encoding can take a while on FT's side — don't block on it here. Refresh the
+      // library periodically; the video will show up under Transcoded once ready.
+      setUploadStatus({ type: 'success', message: `Transcoding "${name}" started — it will appear under Transcoded once FT finishes.` })
       setTimeout(refreshLists, 15000)
       setTimeout(refreshLists, 45000)
       setTimeout(refreshLists, 90000)
+      return name
     } catch (err) {
       setUploadStatus({ type: 'error', message: err.message })
+      return null
     } finally {
       setEncodingId(null)
     }
