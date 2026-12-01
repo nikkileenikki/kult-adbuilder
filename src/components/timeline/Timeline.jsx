@@ -62,7 +62,9 @@ export default function Timeline() {
       const dom = document.getElementById(el.id)
       if (dom) {
         gsap.killTweensOf(dom)
-        gsap.set(dom, { clearProps: 'x,y,scale,rotation,opacity,visibility,transformOrigin' })
+        // Every property any animation type can touch (see animationSpec.js) — one left
+        // out here stays stuck on the canvas after Stop: clipPath (wipe), filter (blur).
+        gsap.set(dom, { clearProps: 'x,y,scale,rotation,opacity,visibility,transformOrigin,clipPath,filter' })
       }
     })
   }, [elements])
