@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { animationToScript } from './animationSpec.js'
 
 function buildElementCSS(el) {
   const styles = [
@@ -124,45 +125,11 @@ function buildAnimationJS(elements, stopPoints, animDuration) {
   const lines = ['tl = gsap.timeline({ repeat: 0 });']
   elements.forEach((el) => {
     if (!el.visible) return
+    // What each animation type does lives in animationSpec.js, shared with the editor's
+    // timeline preview so the two can't drift apart; this only turns it into script.
+    const target = `document.getElementById(${jsStr(el.id)})`
     ;(el.animations || []).forEach((anim) => {
-      const t = `document.getElementById('${el.id}')`
-      const start = anim.startTime || 0
-      const dur = anim.duration || 1
-      const ease = anim.ease || 'power1.out'
-      const op = el.opacity ?? 1
-      const legOff = anim.offset ?? 400
-      const ox = anim.offsetX ?? legOff
-      const oy = anim.offsetY ?? legOff
-      const sp = anim.scaleParam ?? 0
-      switch (anim.type) {
-        case 'fadeIn':       lines.push(`tl.fromTo(${t},{autoAlpha:0},{autoAlpha:${op},duration:${dur},ease:'${ease}'},${start});`); break
-        case 'fadeOut':      lines.push(`tl.to(${t},{autoAlpha:0,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideLeft':    lines.push(`tl.fromTo(${t},{x:-${ox}},{x:0,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideRight':   lines.push(`tl.fromTo(${t},{x:${ox}},{x:0,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideUp':      lines.push(`tl.fromTo(${t},{y:-${oy}},{y:0,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideDown':    lines.push(`tl.fromTo(${t},{y:${oy}},{y:0,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideToLeft':  lines.push(`tl.to(${t},{x:-${ox},duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideToRight': lines.push(`tl.to(${t},{x:${ox},duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideToUp':    lines.push(`tl.to(${t},{y:-${oy},duration:${dur},ease:'${ease}'},${start});`); break
-        case 'slideToDown':  lines.push(`tl.to(${t},{y:${oy},duration:${dur},ease:'${ease}'},${start});`); break
-        case 'scaleFrom': { const origin = anim.transformOrigin || 'center center'; lines.push(`tl.set(${t},{transformOrigin:'${origin}'},${start});`); lines.push(`tl.fromTo(${t},{scale:${sp}},{scale:1,duration:${dur},ease:'${ease}'},${start});`); break }
-        case 'scaleTo':   { const origin = anim.transformOrigin || 'center center'; lines.push(`tl.set(${t},{transformOrigin:'${origin}'},${start});`); lines.push(`tl.to(${t},{scale:${sp},duration:${dur},ease:'${ease}'},${start});`); break }
-        case 'scaleIn':      lines.push(`tl.fromTo(${t},{scale:0},{scale:1,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'scaleOut':     lines.push(`tl.to(${t},{scale:0,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'rotate90':     lines.push(`tl.to(${t},{rotation:90,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'rotate180':    lines.push(`tl.to(${t},{rotation:180,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'rotate270':    lines.push(`tl.to(${t},{rotation:270,duration:${dur},ease:'${ease}'},${start});`); break
-        case 'rotate360':    lines.push(`tl.to(${t},{rotation:360,duration:${dur},ease:'${ease}'},${start});`); break
-        // Rotates to an arbitrary angle, like the presets above (to, not by). The value
-        // is spliced into generated script, so it is forced to a finite number here —
-        // anything else stored on the animation becomes 0 rather than reaching the JS.
-        case 'rotateCustom': {
-          const deg = Number(anim.rotateDeg)
-          lines.push(`tl.to(${t},{rotation:${Number.isFinite(deg) ? deg : 0},duration:${dur},ease:'${ease}'},${start});`)
-          break
-        }
-        default: break
-      }
+      lines.push(...animationToScript(target, anim, el))
     })
   })
   // A GSAP timeline's own duration is just the end of its last real tween — once
