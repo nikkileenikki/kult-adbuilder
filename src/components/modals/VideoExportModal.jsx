@@ -38,7 +38,14 @@ export default function VideoExportModal({ onClose, bannerName }) {
     [elements, animStopPoints]
   )
 
-  const totalFrames = Math.max(1, Math.round(animDuration * fps))
+  // The file runs for the longer of the animation and the longest autoplay video
+  // (renderBannerVideo makes the final call once the footage is loaded; this reads the
+  // same numbers up front so the length and frame count shown here are right).
+  const videoSeconds = useAutoplayVideoDurations(elements)
+  const longestVideo = Math.max(0, ...Object.values(videoSeconds))
+  const exportSeconds = Math.max(animDuration, longestVideo)
+  const videoSetsLength = longestVideo > animDuration
+  const totalFrames = Math.max(1, Math.round(exportSeconds * fps))
   // The sound switch only means something when there's footage to take sound from.
   const hasFootage = elements.some((el) => el.visible && el.type === 'video' && el.videoUrl)
 
@@ -94,7 +101,7 @@ export default function VideoExportModal({ onClose, bannerName }) {
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-video text-rose-400" style={{ fontSize: 14 }} />
             <h2 className="text-sm font-semibold text-white">Export as Video</h2>
-            <span className="text-xs text-gray-500">{canvasWidth}×{canvasHeight} · {animDuration}s</span>
+            <span className="text-xs text-gray-500">{canvasWidth}×{canvasHeight} · {fmtSeconds(exportSeconds)}</span>
           </div>
           <button
             onClick={onClose}
@@ -136,6 +143,17 @@ export default function VideoExportModal({ onClose, bannerName }) {
                   {VIDEO_FPS_CHOICES.map((f) => <option key={f} value={f}>{f} fps</option>)}
                 </select>
                 <span className="text-xs text-gray-500">{totalFrames} frames</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <span className="text-xs text-gray-400 w-20 shrink-0">Length</span>
+                <span className="text-xs text-gray-300 leading-relaxed">
+                  {fmtSeconds(exportSeconds)}
+                  <span className="block text-gray-500">
+                    {videoSetsLength
+                      ? `Set by the video, which is longer than the ${fmtSeconds(animDuration)} animation. The animation holds its last frame while the video finishes.`
+                      : `The animation's length${longestVideo ? ' — longer than the video' : ''}.`}
+                  </span>
+                </span>
               </div>
               {hasFootage && (
                 <label className="flex items-start gap-3 cursor-pointer select-none">
@@ -317,4 +335,37 @@ function Notice({ tone, icon, title, detail }) {
       </div>
     </div>
   )
+}
+
+const fmtSeconds = (sec) => `${Math.round(sec * 10) / 10}s`
+
+// Reads each autoplay video layer's length from its file's metadata, keyed by layer id.
+// A plain <video> with preload="metadata" is enough — nothing is drawn, so no CORS is
+// needed — and only the header bytes are fetched. Click-to-play layers are skipped for
+// the same reason the export skips them: they never start in the real banner.
+function useAutoplayVideoDurations(elements) {
+  const [durations, setDurations] = useState({})
+  const layers = elements
+    .filter((el) => el.visible && el.type === 'video' && el.videoUrl && el.playTrigger === 'autoplay')
+    .map((el) => [el.id, el.videoUrl])
+  const key = JSON.stringify(layers) // stable dependency, safe for any characters in names
+
+  useEffect(() => {
+    const list = JSON.parse(key)
+    if (!list.length) { setDurations({}); return }
+    let cancelled = false
+    const probes = list.map(([id, ref]) => {
+      const v = document.createElement('video')
+      v.preload = 'metadata'
+      v.muted = true
+      v.onloadedmetadata = () => {
+        if (!cancelled && Number.isFinite(v.duration)) setDurations((d) => ({ ...d, [id]: v.duration }))
+      }
+      v.src = `https://cdn.flashtalking.com/${ref}.mp4`
+      return v
+    })
+    return () => { cancelled = true; probes.forEach((v) => { v.removeAttribute('src'); v.load() }) }
+  }, [key])
+
+  return durations
 }
