@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { useUiStore } from '../../store/uiStore.js'
+import { useUiStore, BRAND_PICKER_ENABLED } from '../../store/uiStore.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useAuthStore } from '../../store/authStore.js'
@@ -142,11 +142,16 @@ export default function Toolbar() {
     loadInputRef.current?.click()
   }
 
-  const handleLoadFile = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  // Shared by the Load Banner menu item and drag-and-drop (useBannerFileDrop below).
+  const applyBannerFile = (file) => {
     loadBannerJSON(file, (err, data) => {
       if (err) { alert('Failed to load banner file'); return }
+      // Any JSON file can be dropped, and applying one that isn't a banner would wipe
+      // the groups and stop points (both are reset unconditionally below) — refuse it.
+      if (!data || typeof data !== 'object' || (!Array.isArray(data.elements) && !data.version)) {
+        alert(`"${file.name}" isn't a banner file.`)
+        return
+      }
       saveState()
       const w = data.canvasWidth
       const h = data.canvasHeight
@@ -164,8 +169,15 @@ export default function Toolbar() {
       if (data.elements) useCanvasStore.setState({ elements: data.elements, selectedId: null })
       useCanvasStore.setState({ groups: data.groups || [], activeTemplate: data.template || null })
     })
+  }
+
+  const handleLoadFile = (e) => {
+    const file = e.target.files?.[0]
+    if (file) applyBannerFile(file)
     e.target.value = ''
   }
+
+  const draggingBanner = useBannerFileDrop(applyBannerFile)
 
   return (
     // Two rows, because one ran out of room: with a custom size selected the controls
@@ -241,53 +253,11 @@ export default function Toolbar() {
         </button>
       </div>
 
-    </div>
-
-    {/* Row 2 — project & output */}
-    <div className="flex items-center gap-1.5 flex-wrap whitespace-nowrap">
-
-        {/* Brand select — used by Design with AI / Generate Image with AI */}
-        <select
-          value={activeBrandId || ''}
-          onChange={(e) => setActiveBrandId(e.target.value || null)}
-          title="Brand guide used by AI banner/image generation"
-          className={`px-2.5 py-1.5 rounded text-xs border transition-colors max-w-32 ${
-            activeBrandId
-              ? 'bg-purple-900/40 border-purple-600 text-purple-300'
-              : 'bg-gray-800 border-gray-600 text-gray-400'
-          }`}
-        >
-          <option value="">No Brand</option>
-          {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-
-        {/* Library pill */}
-        <button
-          onClick={() => setShowLibraryPicker(true)}
-          title="Select Creative Library"
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs border transition-colors ${
-            ftLibrary
-              ? 'bg-purple-900/40 border-purple-600 text-purple-300 hover:bg-purple-900/60'
-              : 'bg-gray-800 border-gray-600 text-gray-400 hover:border-purple-500 hover:text-purple-400'
-          }`}
-        >
-          <i className="fa-solid fa-layer-group" style={{ fontSize: 11 }} />
-          <span className="max-w-28 truncate">{ftLibrary ? ftLibrary.name : 'Select Library'}</span>
-          <i className="fa-solid fa-chevron-down" style={{ fontSize: 9 }} />
-        </button>
-
-        {/* ml-auto: brand and library sit at the left as context; the actions from
-            here on line up at the right, under where the eye ends on the top row. */}
+        {/* ml-auto: Templates, Preview and Export line up at the right of the top row,
+            beside the canvas controls they act on. */}
         <button onClick={() => openModal('templates')}
           className="ml-auto flex items-center gap-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 px-2.5 py-1.5 rounded text-xs border border-gray-700">
           <i className="fa-solid fa-table-columns" style={{ fontSize: 12 }} /> Templates
-        </button>
-
-        <button
-          onClick={() => setShowVideoAssets(true)}
-          title="Upload and transcode videos for the selected library"
-          className="flex items-center gap-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 px-2.5 py-1.5 rounded text-xs border border-gray-700">
-          <i className="fa-solid fa-film" style={{ fontSize: 12 }} /> Video Assets
         </button>
 
         <button
@@ -346,7 +316,63 @@ export default function Toolbar() {
           )}
         </div>
 
+    </div>
+
+    {/* Row 2 — Flashtalking: the creative library and its video assets */}
+    <div className="flex items-center gap-1.5 flex-wrap whitespace-nowrap">
+
+        {/* Brand select — used by Design with AI. Hidden for now (see BRAND_PICKER_ENABLED
+            in uiStore, which also stops AI requests using a brand picked before it was
+            hidden); the code stays so it can be switched back on. */}
+        {BRAND_PICKER_ENABLED && (
+        <select
+          value={activeBrandId || ''}
+          onChange={(e) => setActiveBrandId(e.target.value || null)}
+          title="Brand guide used by AI banner/image generation"
+          className={`px-2.5 py-1.5 rounded text-xs border transition-colors max-w-32 ${
+            activeBrandId
+              ? 'bg-purple-900/40 border-purple-600 text-purple-300'
+              : 'bg-gray-800 border-gray-600 text-gray-400'
+          }`}
+        >
+          <option value="">No Brand</option>
+          {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+        )}
+
+        {/* Library pill */}
+        <button
+          onClick={() => setShowLibraryPicker(true)}
+          title="Select Creative Library"
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs border transition-colors ${
+            ftLibrary
+              ? 'bg-purple-900/40 border-purple-600 text-purple-300 hover:bg-purple-900/60'
+              : 'bg-gray-800 border-gray-600 text-gray-400 hover:border-purple-500 hover:text-purple-400'
+          }`}
+        >
+          <i className="fa-solid fa-layer-group" style={{ fontSize: 11 }} />
+          <span className="max-w-28 truncate">{ftLibrary ? ftLibrary.name : 'Select Library'}</span>
+          <i className="fa-solid fa-chevron-down" style={{ fontSize: 9 }} />
+        </button>
+
+        <button
+          onClick={() => setShowVideoAssets(true)}
+          title="Upload and transcode videos for the selected library"
+          className="flex items-center gap-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 px-2.5 py-1.5 rounded text-xs border border-gray-700">
+          <i className="fa-solid fa-film" style={{ fontSize: 12 }} /> Video Assets
+        </button>
+
+
+
       </div>
+
+      {draggingBanner && (
+        <div className="fixed inset-0 z-[60] pointer-events-none flex items-center justify-center bg-blue-950/60 backdrop-blur-[1px]">
+          <div className="flex items-center gap-2.5 px-5 py-3 rounded-xl border-2 border-dashed border-blue-400 bg-gray-900/90 text-blue-200 text-sm font-medium shadow-2xl">
+            <i className="fa-solid fa-folder-open" style={{ fontSize: 16 }} /> Drop to load banner (.json)
+          </div>
+        </div>
+      )}
 
       {/* Hidden file input for load */}
       <input ref={loadInputRef} type="file" accept=".json" className="hidden" onChange={handleLoadFile} />
@@ -411,4 +437,53 @@ function MenuItem({ icon, iconClass, label, onClick, disabled, title }) {
       {label}
     </button>
   )
+}
+
+// Loads a banner when a .json file is dropped anywhere on the window.
+//
+// Only JSON is acted on; any other file is left to whatever drop zone it lands on (the
+// image zones ignore non-images, so a .json dropped on them is handled here alone), and
+// outside a zone the browser's default — opening the file, navigating away — is stopped.
+// Listeners are in the capture phase because drop zones stop propagation: bubbling-phase
+// listeners would never see a drop onto a zone, leaving the overlay stuck on screen.
+// During a drag the browser only reveals each file's MIME type, not its name, and .json
+// often reports an empty type, so the overlay shows for application/json or unknown
+// types; the name is checked for real on drop. A depth counter keeps the overlay from
+// flickering as the pointer crosses child elements.
+function useBannerFileDrop(onFile) {
+  const [dragging, setDragging] = useState(false)
+  const onFileRef = useRef(onFile)
+  onFileRef.current = onFile
+
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
+    const maybeJson = (e) => [...(e.dataTransfer?.items || [])]
+      .some((it) => it.kind === 'file' && (it.type === 'application/json' || it.type === ''))
+    const isJson = (f) => /\.json$/i.test(f.name) || f.type === 'application/json'
+
+    const onEnter = (e) => { if (!hasFiles(e)) return; depth++; if (maybeJson(e)) setDragging(true) }
+    const onLeave = (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) setDragging(false) }
+    const onOver = (e) => { if (hasFiles(e)) e.preventDefault() }
+    const onDrop = (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setDragging(false)
+      const file = [...e.dataTransfer.files].find(isJson)
+      if (file) onFileRef.current(file)
+    }
+    window.addEventListener('dragenter', onEnter, true)
+    window.addEventListener('dragleave', onLeave, true)
+    window.addEventListener('dragover', onOver, true)
+    window.addEventListener('drop', onDrop, true)
+    return () => {
+      window.removeEventListener('dragenter', onEnter, true)
+      window.removeEventListener('dragleave', onLeave, true)
+      window.removeEventListener('dragover', onOver, true)
+      window.removeEventListener('drop', onDrop, true)
+    }
+  }, [])
+
+  return dragging
 }

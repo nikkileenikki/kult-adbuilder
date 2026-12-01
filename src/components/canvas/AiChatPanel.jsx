@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useAuthStore } from '../../store/authStore.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
-import { useUiStore } from '../../store/uiStore.js'
+import { useUiStore, BRAND_PICKER_ENABLED } from '../../store/uiStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useAiChatStore } from '../../store/aiChatStore.js'
 import { buildElementsFromLayout, BACKGROUND_STYLES, findLayout } from '../../utils/aiLayouts.js'
@@ -42,7 +42,9 @@ export default function AiChatPanel() {
       const res = await fetch('/api/ai-design', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brief, canvasWidth, canvasHeight, brandId: activeBrandId || null, history }),
+        // No brand while the picker is hidden: a stale persisted choice must not apply
+        // invisibly (see BRAND_PICKER_ENABLED).
+        body: JSON.stringify({ brief, canvasWidth, canvasHeight, brandId: (BRAND_PICKER_ENABLED && activeBrandId) || null, history }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'AI design failed')

@@ -1,6 +1,12 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
+// The header's brand dropdown is hidden. The chosen brand is persisted, so hiding only
+// the control would leave a brand picked earlier silently steering AI design with no
+// way to see or change it — this flag therefore gates both the dropdown (Toolbar) and
+// whether AI requests send a brand at all (AiChatPanel). Set to true to restore both.
+export const BRAND_PICKER_ENABLED = false
+
 export const useUiStore = create(persist((set) => ({
   activeModal: null,
   modalData: null,
