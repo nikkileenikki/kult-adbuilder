@@ -3,6 +3,7 @@ import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import { Modal } from './AddTextModal.jsx'
+import { layerLabel } from '../../utils/layerLabel.js'
 
 // Grouped by what each suits. "Out" eases decelerate into place, which suits elements
 // arriving; "in" eases accelerate away, which suits exits (fade/slide/scale out) — the
@@ -126,6 +127,12 @@ export default function AnimationModal() {
   const [startTime, setStartTime] = useState(initAnim.startTime ?? 0)
   const [duration, setDuration] = useState(initAnim.duration ?? 1)
   const [ease, setEase] = useState(initAnim.ease ?? 'power1.out')
+  // "Also apply to": only when adding (editing changes one existing animation).
+  const canStagger = !isEdit && !isAddToBatch
+  const otherLayers = [...elements].filter((e) => e.id !== selectedId).sort((a, b) => b.zIndex - a.zIndex)
+  const [alsoApply, setAlsoApply] = useState(() => new Set())
+  const [stagger, setStagger] = useState('0.15')
+  const toggleAlso = (id) => setAlsoApply((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const [repeat, setRepeat] = useState(String(initAnim.repeat ?? 0))
   const [yoyo, setYoyo] = useState(initAnim.yoyo === true)
   const [repeatDelay, setRepeatDelay] = useState(String(initAnim.repeatDelay ?? 0))
@@ -239,13 +246,20 @@ export default function AnimationModal() {
       const el = elements.find((e) => e.id === selectedId)
       if (!el || !selected.size) { closeModal(); return }
       saveState()
-      const batchId = selected.size > 1 ? `batch_${Date.now()}` : undefined
-      const newAnims = [...selected].map((type) => ({
-        ...(batchId ? { batchId } : {}),
-        type, startTime, duration, ease, ...repeatFields,
-        ...paramsFor(type),
-      }))
-      updateElement(selectedId, { animations: [...(el.animations || []), ...newAnims] })
+      // The selected layer first, then any "also apply to" layers in timeline order,
+      // each starting `stagger` seconds after the one before. One undo step for all.
+      const staggerSec = Math.max(0, Number(stagger) || 0)
+      const targets = [el, ...otherLayers.filter((o) => alsoApply.has(o.id))]
+      const stamp = Date.now()
+      targets.forEach((target, k) => {
+        const batchId = selected.size > 1 ? `batch_${stamp}_${k}` : undefined
+        const newAnims = [...selected].map((type) => ({
+          ...(batchId ? { batchId } : {}),
+          type, startTime: Math.round((startTime + k * staggerSec) * 1000) / 1000, duration, ease, ...repeatFields,
+          ...paramsFor(type),
+        }))
+        updateElement(target.id, { animations: [...(target.animations || []), ...newAnims] })
+      })
     }
     closeModal()
   }
@@ -418,6 +432,32 @@ export default function AnimationModal() {
             {!EASE_GROUPS.some((g) => g.eases.includes(ease)) && <option value={ease}>{ease}</option>}
           </select>
         </div>
+
+        {canStagger && otherLayers.length > 0 && (
+          <div className="border-t border-gray-700 pt-3">
+            <label className="text-xs text-gray-400 block mb-1">
+              Also apply to other layers
+              {alsoApply.size > 0 && <span className="text-blue-400 ml-1">({alsoApply.size} selected)</span>}
+            </label>
+            <div className="max-h-28 overflow-y-auto rounded bg-gray-900/60 py-1">
+              {otherLayers.map((o) => (
+                <label key={o.id} className="flex items-center gap-2 px-2 py-0.5 text-xs text-gray-300 hover:bg-gray-700/50 cursor-pointer">
+                  <input type="checkbox" checked={alsoApply.has(o.id)} onChange={() => toggleAlso(o.id)} className="accent-blue-500" />
+                  <span className="truncate">{layerLabel(o)}</span>
+                </label>
+              ))}
+            </div>
+            {alsoApply.size > 0 && (
+              <div className="flex items-center gap-2 mt-2">
+                <label className="text-xs text-gray-400 shrink-0">Stagger (s)</label>
+                <input type="number" value={stagger} step={0.05} min={0}
+                  onChange={(e) => setStagger(e.target.value)}
+                  className="w-20 bg-gray-700 rounded px-2 py-1 text-sm text-gray-200" />
+                <span className="text-xs text-gray-500">delay between each layer, in list order</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <button onClick={onSave}
           className="w-full py-2 bg-blue-600 hover:bg-blue-700 rounded text-sm font-medium text-white">
