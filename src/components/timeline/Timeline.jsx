@@ -1,5 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react'
 import gsap from 'gsap'
+import { addAnimationToTimeline } from '../../utils/animationSpec.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
@@ -76,63 +77,9 @@ export default function Timeline() {
     elements.forEach((el) => {
       const dom = document.getElementById(el.id)
       if (!dom) return
-      ;(el.animations || []).forEach((anim) => {
-        const start = anim.startTime || 0
-        const dur = Math.max(0.01, anim.duration || 1)
-        const ease = anim.ease || 'power1.out'
-        const legOff = anim.offset ?? 400
-        const ox = anim.offsetX ?? legOff
-        const oy = anim.offsetY ?? legOff
-        const sp = anim.scaleParam ?? 0
-        switch (anim.type) {
-          case 'fadeIn':       tl.fromTo(dom, { autoAlpha: 0 }, { autoAlpha: el.opacity ?? 1, duration: dur, ease }, start); break
-          case 'fadeOut':      tl.to(dom, { autoAlpha: 0, duration: dur, ease }, start); break
-          // Entrance tweens (slide in, scale from) rely on fromTo's default immediate
-          // render, which puts the element at its starting offset as soon as the timeline
-          // is built, so it stays hidden until its own start time. These used to pass
-          // immediateRender: false, which the exported banner never did — so in the editor
-          // an element animating in at 1s sat in its final place on Play, then jumped away
-          // and slid back. Kept identical to buildAnimationJS so the preview matches the
-          // real banner. Editing is unaffected: the timeline only exists while playing or
-          // scrubbing, and clearGsapProps wipes everything it set when it stops.
-          case 'slideLeft':    tl.fromTo(dom, { x: -ox }, { x: 0, duration: dur, ease }, start); break
-          case 'slideRight':   tl.fromTo(dom, { x: ox }, { x: 0, duration: dur, ease }, start); break
-          case 'slideUp':      tl.fromTo(dom, { y: -oy }, { y: 0, duration: dur, ease }, start); break
-          case 'slideDown':    tl.fromTo(dom, { y: oy }, { y: 0, duration: dur, ease }, start); break
-          case 'slideToLeft':  tl.to(dom, { x: -ox, duration: dur, ease }, start); break
-          case 'slideToRight': tl.to(dom, { x: ox, duration: dur, ease }, start); break
-          case 'slideToUp':    tl.to(dom, { y: -oy, duration: dur, ease }, start); break
-          case 'slideToDown':  tl.to(dom, { y: oy, duration: dur, ease }, start); break
-          // new scale types
-          case 'scaleFrom': {
-            const origin = anim.transformOrigin || 'center center'
-            tl.set(dom, { transformOrigin: origin }, start)
-            tl.fromTo(dom, { scale: sp }, { scale: 1, duration: dur, ease }, start)
-            break
-          }
-          case 'scaleTo': {
-            const origin = anim.transformOrigin || 'center center'
-            tl.set(dom, { transformOrigin: origin }, start)
-            tl.to(dom, { scale: sp, duration: dur, ease }, start)
-            break
-          }
-          // legacy
-          case 'scaleIn':      tl.fromTo(dom, { scale: 0 }, { scale: 1, duration: dur, ease }, start); break
-          case 'scaleOut':     tl.to(dom, { scale: 0, duration: dur, ease }, start); break
-          case 'rotate90':     tl.to(dom, { rotation: 90,  duration: dur, ease }, start); break
-          case 'rotate180':    tl.to(dom, { rotation: 180, duration: dur, ease }, start); break
-          case 'rotate270':    tl.to(dom, { rotation: 270, duration: dur, ease }, start); break
-          case 'rotate360':    tl.to(dom, { rotation: 360, duration: dur, ease }, start); break
-          // Kept identical to the rotateCustom case in exportBanner.js, so the editor's
-          // preview and the exported banner turn to the same angle.
-          case 'rotateCustom': {
-            const deg = Number(anim.rotateDeg)
-            tl.to(dom, { rotation: Number.isFinite(deg) ? deg : 0, duration: dur, ease }, start)
-            break
-          }
-          default: break
-        }
-      })
+      // animationSpec.js defines every type once, for both this preview and the exported
+      // banner (exportBanner.js), so what plays here is exactly what the real ad does.
+      ;(el.animations || []).forEach((anim) => addAnimationToTimeline(tl, dom, anim, el))
     })
     // A GSAP timeline's own duration is just the end of its last real tween — once
     // every animation has finished, tl is already "over," and a seek/pause past that
