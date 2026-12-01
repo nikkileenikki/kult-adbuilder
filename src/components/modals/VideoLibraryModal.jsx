@@ -1,5 +1,120 @@
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import useEscapeKey from '../../hooks/useEscapeKey.js'
+import {
+  TRANSCODE_DEFAULTS, VIDEO_BITRATE_RANGE, AUDIO_BITRATES, AUDIO_SAMPLE_RATES, AUDIO_GAINS, FRAME_RATES,
+  cleanTranscodeSettings, isDefaultTranscodeSettings, describeTranscodeSettings,
+  sanitizeOutputName, outputNameTaken,
+} from '../../utils/videoTranscode.js'
+
+// The Advanced settings are remembered in this browser, so someone who always uses
+// different settings doesn't have to re-enter them for every transcode.
+const SETTINGS_KEY = 'kult_transcode_settings'
+function loadSettings() {
+  try { return cleanTranscodeSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')) } catch { return { ...TRANSCODE_DEFAULTS } }
+}
+
+const selectCls = 'bg-gray-700 text-gray-200 text-xs rounded px-1.5 py-1 border border-gray-600 w-full'
+
+function AdvancedField({ label, children }) {
+  return (
+    <label className="block min-w-0">
+      <span className="block text-[11px] text-gray-400 mb-0.5">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function AdvancedSettings({ open, onToggle, settings, onSettings, outputName, onOutputName, nameTaken }) {
+  const set = (k, v) => onSettings({ ...settings, [k]: v })
+  const isDefault = isDefaultTranscodeSettings(settings)
+  return (
+    <div className="bg-gray-800/60 border border-gray-700 rounded-lg mb-4">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-gray-300 hover:text-white"
+      >
+        <i className={`fa-solid fa-chevron-${open ? 'down' : 'right'} text-gray-500`} style={{ fontSize: 10 }} />
+        <span className="font-medium shrink-0">Advanced transcode settings</span>
+        {!open && (
+          <span className="text-gray-500 truncate min-w-0">
+            {outputName ? `${outputName} · ` : ''}{isDefault ? 'Preferred settings' : describeTranscodeSettings(settings)}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="px-3 pb-3 space-y-3">
+          <AdvancedField label="Output name">
+            <input
+              type="text"
+              value={outputName}
+              onChange={(e) => onOutputName(sanitizeOutputName(e.target.value))}
+              placeholder="Automatic — e.g. my_video-480p-1"
+              spellCheck={false}
+              className={`bg-gray-700 text-gray-200 text-xs rounded px-2 py-1 border w-full ${nameTaken ? 'border-red-500' : 'border-gray-600'}`}
+            />
+            <span className={`block text-[11px] mt-0.5 ${nameTaken ? 'text-red-400' : 'text-gray-500'}`}>
+              {nameTaken
+                ? 'A transcoded video with this name already exists — choose another name.'
+                : 'Spaces become underscores. Used for the next Transcode you click; leave empty for an automatic name.'}
+            </span>
+          </AdvancedField>
+          <div className="grid grid-cols-5 gap-2">
+            <AdvancedField label="Video bitrate (kbps)">
+              <input
+                type="number"
+                min={VIDEO_BITRATE_RANGE.min}
+                max={VIDEO_BITRATE_RANGE.max}
+                step={50}
+                value={settings.videoBitrate}
+                onChange={(e) => set('videoBitrate', e.target.value === '' ? '' : Number(e.target.value))}
+                onBlur={() => onSettings(cleanTranscodeSettings(settings))}
+                className={selectCls}
+              />
+            </AdvancedField>
+            <AdvancedField label="Audio bitrate (kbps)">
+              <select value={settings.audioBitrate} onChange={(e) => set('audioBitrate', Number(e.target.value))} className={selectCls}>
+                {AUDIO_BITRATES.map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </AdvancedField>
+            <AdvancedField label="Audio sample rate">
+              <select value={settings.audioSampleRate} onChange={(e) => set('audioSampleRate', Number(e.target.value))} className={selectCls}>
+                {AUDIO_SAMPLE_RATES.map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </AdvancedField>
+            <AdvancedField label="Audio gain">
+              <select value={settings.audioGain} onChange={(e) => set('audioGain', Number(e.target.value))} className={selectCls}>
+                {AUDIO_GAINS.map((v) => <option key={v} value={v}>{v === 0 ? 'Unchanged' : `${v > 0 ? '+' : ''}${v} dB`}</option>)}
+              </select>
+            </AdvancedField>
+            <AdvancedField label="Frame rate">
+              <select
+                value={settings.frameRate ?? ''}
+                onChange={(e) => set('frameRate', e.target.value === '' ? null : Number(e.target.value))}
+                className={selectCls}
+              >
+                <option value="">Unchanged</option>
+                {FRAME_RATES.map((v) => <option key={v} value={v}>{v} fps</option>)}
+              </select>
+            </AdvancedField>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-gray-500">Applies to every Transcode in this window. Remembered in this browser.</span>
+            <button
+              type="button"
+              onClick={() => onSettings({ ...TRANSCODE_DEFAULTS })}
+              disabled={isDefault}
+              className="text-[11px] text-purple-300 hover:text-purple-200 disabled:text-gray-600 shrink-0"
+            >
+              Reset to preferred
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const QUALITY_OPTIONS = [
   { value: '240p', label: '240p', height: 240 },
@@ -70,6 +185,13 @@ export default function VideoLibraryModal({
   const [customWidth, setCustomWidth] = useState(1920)
   const [customHeight, setCustomHeight] = useState(1080)
   const [ratioVideoId, setRatioVideoId] = useState(null)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [settings, setSettings] = useState(loadSettings)
+  const [outputName, setOutputName] = useState('')
+  const nameTaken = outputNameTaken(outputName, transcoded)
+  useEffect(() => {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cleanTranscodeSettings(settings))) } catch { /* storage unavailable */ }
+  }, [settings])
   useEscapeKey(onClose)
 
   // Linked width/height — editing one recalculates the other from a fixed aspect
@@ -155,6 +277,16 @@ export default function VideoLibraryModal({
         </div>
       )}
 
+      <AdvancedSettings
+        open={showAdvanced}
+        onToggle={() => setShowAdvanced((v) => !v)}
+        settings={settings}
+        onSettings={setSettings}
+        outputName={outputName}
+        onOutputName={setOutputName}
+        nameTaken={nameTaken}
+      />
+
       <div className="grid grid-cols-2 gap-4 overflow-y-auto pr-1">
         <div className="min-w-0">
           <div className="flex items-center justify-between mb-2 gap-2">
@@ -206,13 +338,17 @@ export default function VideoLibraryModal({
                 key={v.id}
                 video={v}
                 actionLabel={encodingId === v.id ? 'Encoding…' : 'Transcode'}
-                actionDisabled={encodingId === v.id || (quality === 'custom' && !(customWidth > 0 && customHeight > 0))}
-                onAction={(video) => {
+                actionDisabled={encodingId === v.id || nameTaken || (quality === 'custom' && !(customWidth > 0 && customHeight > 0))}
+                onAction={async (video) => {
                   const q = QUALITY_OPTIONS.find((o) => o.value === quality)
                   const height = quality === 'custom' ? customHeight : q.height
                   const label = quality === 'custom' ? `${customWidth}x${customHeight}` : q.value
                   const width = quality === 'custom' ? customWidth : undefined
-                  onTranscode(video, height, label, width)
+                  const cleaned = cleanTranscodeSettings(settings)
+                  setSettings(cleaned)
+                  const name = await onTranscode(video, height, label, width, { outputName, settings: cleaned })
+                  // A name is used once: clear it so the next Transcode can't reuse it.
+                  if (name && outputName) setOutputName('')
                 }}
                 ratioCheckbox={quality === 'custom' && v.width && v.height ? (
                   <input
