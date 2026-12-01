@@ -225,7 +225,8 @@ function evenUp(n) { return n % 2 === 0 ? n : n + 1 }
  *
  * @param {string}   opts.html       Output of buildPreviewHtml()
  * @param {number}   opts.width/height  Canvas size
- * @param {number}   opts.duration   Seconds (animDuration)
+ * @param {number}   opts.duration   Animation length in seconds. The file runs for the longer of
+ *                                   this and the longest autoplay video layer (see below).
  * @param {number}   opts.fps
  * @param {function} opts.onProgress ({ phase, frame, totalFrames }) => void
  * @param {AbortSignal} opts.signal
@@ -234,7 +235,9 @@ function evenUp(n) { return n % 2 === 0 ? n : n + 1 }
 export async function renderBannerVideo({ html, elements = [], width, height, duration, fps = DEFAULT_FPS, includeAudio = true, authToken = null, onProgress = () => {}, signal }) {
   const outW = evenUp(Math.round(width))
   const outH = evenUp(Math.round(height))
-  const totalFrames = Math.max(1, Math.round(duration * fps))
+  // Provisional: the real length isn't known until the video layers have loaded (see
+  // renderDuration below), so this only sizes the "loading" progress report.
+  let totalFrames = Math.max(1, Math.round(duration * fps))
   const bitrate = bitrateFor(outW, outH, fps)
   // ~8M pixels of queued frames: 30-odd frames at banner sizes, only a handful at
   // 1080p. See the backpressure check in the render loop.
@@ -267,6 +270,7 @@ export async function renderBannerVideo({ html, elements = [], width, height, du
   let audioCodec = null
   let audioBuffer = null
   let audioSources = 0
+  let renderDuration = duration
   try {
     const win = await waitForTimeline(frame, signal)
     throwIfAborted()
@@ -288,6 +292,18 @@ export async function renderBannerVideo({ html, elements = [], width, height, du
     const loaded = await loadVideoLayers(win, elements, authToken, signal)
     videoLayers = loaded.layers
     failedVideos = loaded.failed
+    // The file runs for whichever is longer: the animation, or the longest video that
+    // actually plays. It used to follow the animation alone, cutting a 12s video off at
+    // a 5s animation's end. Only autoplay layers count — a click-to-play video never
+    // starts in the real banner (it holds its first frame), so it mustn't stretch the
+    // file. Past the animation's end the timeline simply holds its final frame (seek
+    // clamps there) while the footage carries on.
+    const longestVideo = Math.max(0, ...videoLayers
+      .filter((l) => l.autoplay && Number.isFinite(l.video.duration))
+      .map((l) => l.video.duration))
+    renderDuration = Math.max(duration, longestVideo)
+    totalFrames = Math.max(1, Math.round(renderDuration * fps))
+
     const plan = paintPlan(win, videoLayers)
     const pageBg = win.getComputedStyle(win.document.body).backgroundColor || '#ffffff'
     throwIfAborted()
@@ -298,7 +314,7 @@ export async function renderBannerVideo({ html, elements = [], width, height, du
       onProgress({ phase: 'audio', frame: 0, totalFrames })
       audioCodec = await pickAudioCodec()
       if (audioCodec) {
-        const mixed = await mixAudio(videoLayers, duration, signal)
+        const mixed = await mixAudio(videoLayers, renderDuration, signal)
         audioBuffer = mixed.buffer
         audioSources = mixed.sources
       }
@@ -397,6 +413,9 @@ export async function renderBannerVideo({ html, elements = [], width, height, du
       blob: new Blob([target.buffer], { type: 'video/mp4' }),
       codecLabel: codec.label,
       width: outW, height: outH, fps, frames: totalFrames,
+      duration: renderDuration,
+      // True when a video layer outran the animation and set the file's length.
+      extendedByVideo: renderDuration > duration + 1e-6,
       videosRendered: videoLayers.length,
       failedVideos,
       // null when sound was off, nothing was playing, or nothing had a soundtrack;
