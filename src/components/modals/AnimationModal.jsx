@@ -63,6 +63,12 @@ const ANIM_GROUPS = [
   { label: 'Blur', options: [
     { value: 'blurIn', label: 'Blur In' },
   ]},
+  { label: 'Attention', options: [
+    { value: 'pulse',     label: 'Pulse' },
+    { value: 'shake',     label: 'Shake' },
+    { value: 'bounce',    label: 'Bounce' },
+    { value: 'heartbeat', label: 'Heartbeat' },
+  ]},
 ]
 
 const SLIDE_TYPES = new Set([
@@ -71,6 +77,9 @@ const SLIDE_TYPES = new Set([
 ])
 const SCALE_TYPES = new Set(['scaleFrom','scaleTo'])
 const ROTATE_TYPES = new Set(['rotate90','rotate180','rotate270','rotate360','rotateCustom'])
+const ATTENTION_TYPES = new Set(['pulse','shake','bounce','heartbeat'])
+// Attention effects that scale, and so honour the pivot point.
+const SCALING_ATTENTION = new Set(['pulse','heartbeat'])
 
 export default function AnimationModal() {
   const { elements, selectedId, updateElement } = useCanvasStore()
@@ -117,17 +126,26 @@ export default function AnimationModal() {
   const [startTime, setStartTime] = useState(initAnim.startTime ?? 0)
   const [duration, setDuration] = useState(initAnim.duration ?? 1)
   const [ease, setEase] = useState(initAnim.ease ?? 'power1.out')
+  const [repeat, setRepeat] = useState(String(initAnim.repeat ?? 0))
+  const [yoyo, setYoyo] = useState(initAnim.yoyo === true)
+  const [repeatDelay, setRepeatDelay] = useState(String(initAnim.repeatDelay ?? 0))
+  const srcStrength = batchAnims.find((a) => ATTENTION_TYPES.has(a.type)) ?? initAnim
+  const [strength, setStrength] = useState(String(srcStrength.strength ?? 1))
 
   const hasSlideX = [...selected].some((t) => ['slideLeft','slideRight','slideToLeft','slideToRight'].includes(t))
   const hasSlideY = [...selected].some((t) => ['slideUp','slideDown','slideToUp','slideToDown'].includes(t))
   const hasScale  = [...selected].some((t) => SCALE_TYPES.has(t))
   const hasRotate = [...selected].some((t) => ROTATE_TYPES.has(t))
   const hasBlur   = selected.has('blurIn')
+  const hasAttention = [...selected].some((t) => ATTENTION_TYPES.has(t))
+  const onlyAttention = selected.size > 0 && [...selected].every((t) => ATTENTION_TYPES.has(t))
+  const repeatCount = Math.max(0, Math.min(20, Math.round(Number(repeat) || 0)))
   // Scale and rotation share one pivot setting.
-  const hasPivot  = hasScale || hasRotate
+  const hasPivot  = hasScale || hasRotate || [...selected].some((t) => SCALING_ATTENTION.has(t))
   const hasCustomRotate = selected.has('rotateCustom')
 
   const toggle = (value) => {
+    if (ATTENTION_TYPES.has(value) && !selected.has(value) && repeatCount === 0) setRepeat('2')
     if (isEdit && !isBatch) {
       setSelected(new Set([value]))
     } else {
@@ -146,6 +164,11 @@ export default function AnimationModal() {
     // Empty or unparseable counts as 0° (rotate back upright) rather than dropping the
     // animation. Negative values turn counter-clockwise; past 360 makes extra full turns.
     const parsedDeg = Number.isFinite(Number(rotateDeg)) && rotateDeg !== '' ? Number(rotateDeg) : 0
+    // Only written when there's a repeat, so animations without one stay as they were.
+    const repeatFields = repeatCount > 0
+      ? { repeat: repeatCount, yoyo, repeatDelay: Math.max(0, Number(repeatDelay) || 0) }
+      : { repeat: 0 }
+    const parsedStrength = strength === '' || !Number.isFinite(Number(strength)) ? 1 : Math.max(0, Number(strength))
     const parsedBlur = blurPx === '' || !Number.isFinite(Number(blurPx)) ? 10 : Math.max(0, Number(blurPx))
     // The per-type settings each animation carries, in one place — every save path
     // below (add, add-to-group, edit, edit-group) spreads this, so a new parameterised
@@ -157,6 +180,8 @@ export default function AnimationModal() {
       if (type === 'rotateCustom') return { rotateDeg: parsedDeg, transformOrigin }
       if (ROTATE_TYPES.has(type)) return { transformOrigin }
       if (type === 'blurIn') return { blurPx: parsedBlur }
+      if (SCALING_ATTENTION.has(type)) return { strength: parsedStrength, transformOrigin }
+      if (ATTENTION_TYPES.has(type)) return { strength: parsedStrength }
       return {}
     }
 
@@ -167,7 +192,7 @@ export default function AnimationModal() {
       saveState()
       const newAnims = [...selected].map((type) => ({
         batchId: modalData.batchId,
-        type, startTime, duration, ease,
+        type, startTime, duration, ease, ...repeatFields,
         ...paramsFor(type),
       }))
       updateElement(modalData.elementId, { animations: [...(el.animations || []), ...newAnims] })
@@ -191,7 +216,7 @@ export default function AnimationModal() {
       })
       const newBatchAnims = [...selected].map((type) => ({
         ...(existingByType[type] || {}),
-        batchId, type, startTime, duration, ease,
+        batchId, type, startTime, duration, ease, ...repeatFields,
         ...paramsFor(type),
       }))
       const batchIndexSet = new Set(modalData.batchIndices)
@@ -206,7 +231,7 @@ export default function AnimationModal() {
       saveState()
       const anims = [...(el.animations || [])]
       anims[modalData.animIdx] = {
-        type, startTime, duration, ease,
+        type, startTime, duration, ease, ...repeatFields,
         ...paramsFor(type),
       }
       updateElement(modalData.elementId, { animations: anims })
@@ -217,7 +242,7 @@ export default function AnimationModal() {
       const batchId = selected.size > 1 ? `batch_${Date.now()}` : undefined
       const newAnims = [...selected].map((type) => ({
         ...(batchId ? { batchId } : {}),
-        type, startTime, duration, ease,
+        type, startTime, duration, ease, ...repeatFields,
         ...paramsFor(type),
       }))
       updateElement(selectedId, { animations: [...(el.animations || []), ...newAnims] })
@@ -316,6 +341,14 @@ export default function AnimationModal() {
                 placeholder="e.g. 45, -90, 720" />
             </div>
           )}
+          {hasAttention && (
+            <div>
+              <label className="text-xs text-gray-400 block mb-1">Strength</label>
+              <input type="number" value={strength} step={0.25} min={0}
+                onChange={(e) => setStrength(e.target.value)}
+                className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200" placeholder="1 = normal, 2 = double" />
+            </div>
+          )}
           {hasBlur && (
             <div>
               <label className="text-xs text-gray-400 block mb-1">Blur Amount (px)</label>
@@ -351,7 +384,29 @@ export default function AnimationModal() {
         </div>
 
         <div>
-          <label className="text-xs text-gray-400 block mb-1">Easing</label>
+          <div className="grid grid-cols-3 gap-2 mb-3 items-end">
+            <div>
+              <label className="text-xs text-gray-400 block mb-1" title="Extra plays after the first (up to 20)">Repeat</label>
+              <input type="number" value={repeat} step={1} min={0} max={20}
+                onChange={(e) => setRepeat(e.target.value)}
+                className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200" />
+            </div>
+            <div>
+              <label className="text-xs text-gray-400 block mb-1" title="Pause between plays, in seconds">Gap (s)</label>
+              <input type="number" value={repeatDelay} step={0.1} min={0} disabled={!repeatCount}
+                onChange={(e) => setRepeatDelay(e.target.value)}
+                className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200 disabled:opacity-40" />
+            </div>
+            <label className={`flex items-center gap-1.5 text-xs pb-2 ${repeatCount ? 'text-gray-300 cursor-pointer' : 'text-gray-600'}`}
+              title="Play every other repeat backwards">
+              <input type="checkbox" checked={yoyo} disabled={!repeatCount} onChange={(e) => setYoyo(e.target.checked)} className="accent-blue-500" />
+              Yoyo
+            </label>
+          </div>
+          <label className="text-xs text-gray-400 block mb-1">
+            Easing
+            {onlyAttention && <span className="text-gray-500 ml-1">— attention effects set their own motion</span>}
+          </label>
           <select value={ease} onChange={(e) => setEase(e.target.value)}
             className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200">
             {EASE_GROUPS.map((g) => (

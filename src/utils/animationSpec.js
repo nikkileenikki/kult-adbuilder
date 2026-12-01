@@ -47,7 +47,23 @@ export function animationTweens(anim, el) {
   const origin = str(anim.transformOrigin, 'center center')
   const opacity = num(el?.opacity, 1)
 
-  const timing = { duration, ease }
+  // Repeat: extra plays after the first (capped — an endless tween inside the banner's
+  // timeline would make the timeline itself endless, breaking Loop, stop points and
+  // video export). Yoyo plays alternate repeats backwards; repeatDelay is the pause
+  // between plays. Only written when a repeat is set, so animations without one
+  // serialise exactly as before.
+  const { repeat, yoyo, repeatDelay, span } = repeatInfo(anim, duration)
+  const timing = { duration, ease, ...(repeat ? { repeat, yoyo, repeatDelay } : {}) }
+  // A wipe that ends played backwards (yoyo, odd repeat count) finishes covered, so it
+  // must not snap open at the end.
+  const endsForward = !(yoyo && repeat % 2 === 1)
+  const strength = Math.max(0, num(anim.strength, 1))
+  // Attention effects: one cycle per `duration`, returning the element to where it was
+  // (values are relative, so a pulse works on an element already moved or scaled). Their
+  // motion is set by the keyframes, so the overall ease is linear.
+  const cycle = (keyframes, easeEach = 'sine.inOut') => ({
+    method: 'to', vars: { keyframes: { ...keyframes, easeEach }, ...timing, ease: 'none' }, position })
+  const rel = (n) => (n >= 0 ? `+=${round3(n)}` : `-=${round3(-n)}`)
   const to = (vars) => ({ method: 'to', vars: { ...vars, ...timing }, position })
   const fromTo = (from, vars) => ({ method: 'fromTo', from, vars: { ...vars, ...timing }, position })
   const set = (vars, at = position) => ({ method: 'set', vars, position: at })
@@ -87,14 +103,41 @@ export function animationTweens(anim, el) {
     // and once the wipe finishes the clip opens fully outward — a clip that stopped at
     // the element's own edges (inset 0) would permanently cut off any shadow or glow
     // drawn outside them. A timeline set() reverts correctly when scrubbed backwards.
-    case 'wipeLeft':     return [fromTo({ clipPath: 'inset(-100% 100% -100% 0%)' }, { clipPath: 'inset(-100% 0% -100% 0%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
-    case 'wipeRight':    return [fromTo({ clipPath: 'inset(-100% 0% -100% 100%)' }, { clipPath: 'inset(-100% 0% -100% 0%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
-    case 'wipeUp':       return [fromTo({ clipPath: 'inset(0% -100% 100% -100%)' }, { clipPath: 'inset(0% -100% 0% -100%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
-    case 'wipeDown':     return [fromTo({ clipPath: 'inset(100% -100% 0% -100%)' }, { clipPath: 'inset(0% -100% 0% -100%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
+    case 'wipeLeft':     return [fromTo({ clipPath: 'inset(-100% 100% -100% 0%)' }, { clipPath: 'inset(-100% 0% -100% 0%)' }), ...(endsForward ? [set({ clipPath: WIPE_OPEN }, position + span)] : [])]
+    case 'wipeRight':    return [fromTo({ clipPath: 'inset(-100% 0% -100% 100%)' }, { clipPath: 'inset(-100% 0% -100% 0%)' }), ...(endsForward ? [set({ clipPath: WIPE_OPEN }, position + span)] : [])]
+    case 'wipeUp':       return [fromTo({ clipPath: 'inset(0% -100% 100% -100%)' }, { clipPath: 'inset(0% -100% 0% -100%)' }), ...(endsForward ? [set({ clipPath: WIPE_OPEN }, position + span)] : [])]
+    case 'wipeDown':     return [fromTo({ clipPath: 'inset(100% -100% 0% -100%)' }, { clipPath: 'inset(0% -100% 0% -100%)' }), ...(endsForward ? [set({ clipPath: WIPE_OPEN }, position + span)] : [])]
     // Blur in: starts blurred and transparent, sharpens and fades up into place.
     case 'blurIn':       return [fromTo({ filter: `blur(${blurPx}px)`, autoAlpha: 0 }, { filter: 'blur(0px)', autoAlpha: opacity })]
+    // Attention effects, for calling the eye to an element (typically the CTA).
+    case 'pulse': {
+      const a = 0.08 * strength
+      return [...pivot, cycle({ '50%': { scale: rel(a) }, '100%': { scale: rel(-a) } })]
+    }
+    case 'heartbeat': {
+      const a = 0.15 * strength
+      return [...pivot, cycle({ '14%': { scale: rel(a) }, '28%': { scale: rel(-a) }, '42%': { scale: rel(a) }, '70%': { scale: rel(-a) }, '100%': {} }, 'power1.inOut')]
+    }
+    case 'shake': {
+      const a = 8 * strength
+      return [cycle({ '10%': { x: rel(-a) }, '30%': { x: rel(2 * a) }, '50%': { x: rel(-2 * a) }, '70%': { x: rel(2 * a) }, '90%': { x: rel(-1.5 * a) }, '100%': { x: rel(0.5 * a) } })]
+    }
+    case 'bounce': {
+      const a = 15 * strength
+      return [cycle({ '30%': { y: rel(-a) }, '50%': { y: rel(a) }, '65%': { y: rel(-0.4 * a) }, '80%': { y: rel(0.4 * a) }, '100%': {} }, 'power1.inOut')]
+    }
     default:             return []
   }
+}
+
+const round3 = (n) => Math.round(n * 1000) / 1000
+
+// Repeat settings for an animation, and the total time it occupies on the timeline.
+export function repeatInfo(anim, duration = Math.max(0.01, num(anim.duration, 1) || 1)) {
+  const repeat = Math.max(0, Math.min(20, Math.round(num(anim.repeat, 0))))
+  const yoyo = repeat > 0 && anim.yoyo === true
+  const repeatDelay = repeat > 0 ? Math.max(0, num(anim.repeatDelay, 0)) : 0
+  return { repeat, yoyo, repeatDelay, span: duration * (repeat + 1) + repeatDelay * repeat }
 }
 
 // Runs an animation's tweens on a live GSAP timeline (the editor preview).
