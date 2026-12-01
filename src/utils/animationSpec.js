@@ -23,6 +23,10 @@ export function num(value, fallback) {
   return Number.isFinite(n) ? n : fallback
 }
 
+// Fully open clip, extending well past every edge so nothing drawn outside the element
+// (shadow, glow, stroke) is cut off once a wipe has finished.
+const WIPE_OPEN = 'inset(-100% -100% -100% -100%)'
+
 const str = (value, fallback) => (typeof value === 'string' && value.trim() ? value : fallback)
 
 /**
@@ -46,7 +50,12 @@ export function animationTweens(anim, el) {
   const timing = { duration, ease }
   const to = (vars) => ({ method: 'to', vars: { ...vars, ...timing }, position })
   const fromTo = (from, vars) => ({ method: 'fromTo', from, vars: { ...vars, ...timing }, position })
-  const set = (vars) => ({ method: 'set', vars, position })
+  const set = (vars, at = position) => ({ method: 'set', vars, position: at })
+  // Rotations pivot on the stored origin when the animation has one. Older rotations
+  // never stored it and keep rotating about whatever origin is in effect, as before.
+  const pivot = typeof anim.transformOrigin === 'string' && anim.transformOrigin.trim()
+    ? [set({ transformOrigin: anim.transformOrigin })] : []
+  const blurPx = Math.max(0, num(anim.blurPx, 10))
 
   switch (anim.type) {
     case 'fadeIn':       return [fromTo({ autoAlpha: 0 }, { autoAlpha: opacity })]
@@ -67,11 +76,23 @@ export function animationTweens(anim, el) {
     // legacy names, still found in saved banners
     case 'scaleIn':      return [fromTo({ scale: 0 }, { scale: 1 })]
     case 'scaleOut':     return [to({ scale: 0 })]
-    case 'rotate90':     return [to({ rotation: 90 })]
-    case 'rotate180':    return [to({ rotation: 180 })]
-    case 'rotate270':    return [to({ rotation: 270 })]
-    case 'rotate360':    return [to({ rotation: 360 })]
-    case 'rotateCustom': return [to({ rotation: num(anim.rotateDeg, 0) })]
+    case 'rotate90':     return [...pivot, to({ rotation: 90 })]
+    case 'rotate180':    return [...pivot, to({ rotation: 180 })]
+    case 'rotate270':    return [...pivot, to({ rotation: 270 })]
+    case 'rotate360':    return [...pivot, to({ rotation: 360 })]
+    case 'rotateCustom': return [...pivot, to({ rotation: num(anim.rotateDeg, 0) })]
+    // Wipe: the element is uncovered from one edge, like a mask sliding off it. The
+    // revealing edge travels 100% → 0% of the element, so the reveal takes exactly the
+    // animation's duration and follows its ease. The other axis is held open at -100%,
+    // and once the wipe finishes the clip opens fully outward — a clip that stopped at
+    // the element's own edges (inset 0) would permanently cut off any shadow or glow
+    // drawn outside them. A timeline set() reverts correctly when scrubbed backwards.
+    case 'wipeLeft':     return [fromTo({ clipPath: 'inset(-100% 100% -100% 0%)' }, { clipPath: 'inset(-100% 0% -100% 0%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
+    case 'wipeRight':    return [fromTo({ clipPath: 'inset(-100% 0% -100% 100%)' }, { clipPath: 'inset(-100% 0% -100% 0%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
+    case 'wipeUp':       return [fromTo({ clipPath: 'inset(0% -100% 100% -100%)' }, { clipPath: 'inset(0% -100% 0% -100%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
+    case 'wipeDown':     return [fromTo({ clipPath: 'inset(100% -100% 0% -100%)' }, { clipPath: 'inset(0% -100% 0% -100%)' }), set({ clipPath: WIPE_OPEN }, position + duration)]
+    // Blur in: starts blurred and transparent, sharpens and fades up into place.
+    case 'blurIn':       return [fromTo({ filter: `blur(${blurPx}px)`, autoAlpha: 0 }, { filter: 'blur(0px)', autoAlpha: opacity })]
     default:             return []
   }
 }

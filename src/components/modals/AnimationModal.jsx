@@ -4,7 +4,15 @@ import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import { Modal } from './AddTextModal.jsx'
 
-const EASES = ['power1.out','power2.out','power3.out','power1.inOut','back.out','elastic.out','bounce.out','linear']
+// Grouped by what each suits. "Out" eases decelerate into place, which suits elements
+// arriving; "in" eases accelerate away, which suits exits (fade/slide/scale out) — the
+// list used to offer only "out" eases. All are GSAP core eases, no plugin needed.
+const EASE_GROUPS = [
+  { label: 'Ease out — arriving', eases: ['power1.out','power2.out','power3.out','sine.out','expo.out','circ.out','back.out','elastic.out','bounce.out'] },
+  { label: 'Ease in — leaving',   eases: ['power1.in','power2.in','power3.in','sine.in','expo.in','circ.in','back.in'] },
+  { label: 'Ease in-out — moving across', eases: ['power1.inOut','power2.inOut','sine.inOut','expo.inOut','circ.inOut','back.inOut'] },
+  { label: 'Constant speed',      eases: ['linear'] },
+]
 
 const TRANSFORM_ORIGINS = [
   { value: 'center center', label: 'Center' },
@@ -46,6 +54,15 @@ const ANIM_GROUPS = [
     { value: 'rotate360', label: '360°' },
     { value: 'rotateCustom', label: 'Custom' },
   ]},
+  { label: 'Wipe In', options: [
+    { value: 'wipeLeft',  label: 'From Left' },
+    { value: 'wipeRight', label: 'From Right' },
+    { value: 'wipeUp',    label: 'From Top' },
+    { value: 'wipeDown',  label: 'From Bottom' },
+  ]},
+  { label: 'Blur', options: [
+    { value: 'blurIn', label: 'Blur In' },
+  ]},
 ]
 
 const SLIDE_TYPES = new Set([
@@ -53,6 +70,7 @@ const SLIDE_TYPES = new Set([
   'slideToLeft','slideToRight','slideToUp','slideToDown',
 ])
 const SCALE_TYPES = new Set(['scaleFrom','scaleTo'])
+const ROTATE_TYPES = new Set(['rotate90','rotate180','rotate270','rotate360','rotateCustom'])
 
 export default function AnimationModal() {
   const { elements, selectedId, updateElement } = useCanvasStore()
@@ -77,7 +95,7 @@ export default function AnimationModal() {
   const batchRotateAnim = batchAnims.find((a) => a.type === 'rotateCustom')
   const srcOffsetX = batchSlideXAnim ?? initAnim
   const srcOffsetY = batchSlideYAnim ?? initAnim
-  const srcScale   = batchScaleAnim  ?? initAnim
+  const srcScale   = batchScaleAnim ?? batchAnims.find((a) => ROTATE_TYPES.has(a.type)) ?? initAnim
   const srcRotate  = batchRotateAnim ?? initAnim
 
   const [selected, setSelected] = useState(() => {
@@ -94,6 +112,8 @@ export default function AnimationModal() {
   const [scaleValue, setScaleValue] = useState(String(srcScale.scaleParam ?? 0))
   const [transformOrigin, setTransformOrigin] = useState(srcScale.transformOrigin ?? 'center center')
   const [rotateDeg, setRotateDeg] = useState(String(srcRotate.rotateDeg ?? 45))
+  const srcBlur = batchAnims.find((a) => a.type === 'blurIn') ?? initAnim
+  const [blurPx, setBlurPx] = useState(String(srcBlur.blurPx ?? 10))
   const [startTime, setStartTime] = useState(initAnim.startTime ?? 0)
   const [duration, setDuration] = useState(initAnim.duration ?? 1)
   const [ease, setEase] = useState(initAnim.ease ?? 'power1.out')
@@ -101,6 +121,10 @@ export default function AnimationModal() {
   const hasSlideX = [...selected].some((t) => ['slideLeft','slideRight','slideToLeft','slideToRight'].includes(t))
   const hasSlideY = [...selected].some((t) => ['slideUp','slideDown','slideToUp','slideToDown'].includes(t))
   const hasScale  = [...selected].some((t) => SCALE_TYPES.has(t))
+  const hasRotate = [...selected].some((t) => ROTATE_TYPES.has(t))
+  const hasBlur   = selected.has('blurIn')
+  // Scale and rotation share one pivot setting.
+  const hasPivot  = hasScale || hasRotate
   const hasCustomRotate = selected.has('rotateCustom')
 
   const toggle = (value) => {
@@ -122,6 +146,7 @@ export default function AnimationModal() {
     // Empty or unparseable counts as 0° (rotate back upright) rather than dropping the
     // animation. Negative values turn counter-clockwise; past 360 makes extra full turns.
     const parsedDeg = Number.isFinite(Number(rotateDeg)) && rotateDeg !== '' ? Number(rotateDeg) : 0
+    const parsedBlur = blurPx === '' || !Number.isFinite(Number(blurPx)) ? 10 : Math.max(0, Number(blurPx))
     // The per-type settings each animation carries, in one place — every save path
     // below (add, add-to-group, edit, edit-group) spreads this, so a new parameterised
     // type only needs adding here.
@@ -129,7 +154,9 @@ export default function AnimationModal() {
       if (['slideLeft','slideRight','slideToLeft','slideToRight'].includes(type)) return { offsetX: pOffX }
       if (['slideUp','slideDown','slideToUp','slideToDown'].includes(type)) return { offsetY: pOffY }
       if (SCALE_TYPES.has(type)) return { scaleParam: parsedScale, transformOrigin }
-      if (type === 'rotateCustom') return { rotateDeg: parsedDeg }
+      if (type === 'rotateCustom') return { rotateDeg: parsedDeg, transformOrigin }
+      if (ROTATE_TYPES.has(type)) return { transformOrigin }
+      if (type === 'blurIn') return { blurPx: parsedBlur }
       return {}
     }
 
@@ -289,9 +316,17 @@ export default function AnimationModal() {
                 placeholder="e.g. 45, -90, 720" />
             </div>
           )}
-          {hasScale && (
+          {hasBlur && (
             <div>
-              <label className="text-xs text-gray-400 block mb-1">Transform Origin</label>
+              <label className="text-xs text-gray-400 block mb-1">Blur Amount (px)</label>
+              <input type="number" value={blurPx} step={1} min={0}
+                onChange={(e) => setBlurPx(e.target.value)}
+                className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200" placeholder="10" />
+            </div>
+          )}
+          {hasPivot && (
+            <div>
+              <label className="text-xs text-gray-400 block mb-1">{hasScale ? 'Transform Origin' : 'Pivot Point'}</label>
               <select value={transformOrigin} onChange={(e) => setTransformOrigin(e.target.value)}
                 className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200">
                 {TRANSFORM_ORIGINS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -319,7 +354,13 @@ export default function AnimationModal() {
           <label className="text-xs text-gray-400 block mb-1">Easing</label>
           <select value={ease} onChange={(e) => setEase(e.target.value)}
             className="w-full bg-gray-700 rounded px-2 py-1.5 text-sm text-gray-200">
-            {EASES.map((e) => <option key={e} value={e}>{e}</option>)}
+            {EASE_GROUPS.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.eases.map((e) => <option key={e} value={e}>{e}</option>)}
+              </optgroup>
+            ))}
+            {/* A saved ease no longer listed still shows, rather than reading as power1.out */}
+            {!EASE_GROUPS.some((g) => g.eases.includes(ease)) && <option value={ease}>{ease}</option>}
           </select>
         </div>
 
