@@ -15,7 +15,7 @@ import { useAuthStore } from '../../store/authStore.js'
 // only real ad. The warnings below exist so that's clear *before* someone renders and
 // ships a file that quietly lost half the creative's behaviour.
 export default function VideoExportModal({ onClose, bannerName }) {
-  const { elements, groups, canvasWidth, canvasHeight, activeTemplate, animStopPoints, animDuration } = useCanvasStore()
+  const { elements, groups, canvasWidth, canvasHeight, activeTemplate, animStopPoints, animDuration, animLoop } = useCanvasStore()
 
   // Lets the export fall back to fetching footage through the app's own server.
   const { token } = useAuthStore()
@@ -43,8 +43,11 @@ export default function VideoExportModal({ onClose, bannerName }) {
   // same numbers up front so the length and frame count shown here are right).
   const videoSeconds = useAutoplayVideoDurations(elements)
   const longestVideo = Math.max(0, ...Object.values(videoSeconds))
-  const exportSeconds = Math.max(animDuration, longestVideo)
-  const videoSetsLength = longestVideo > animDuration
+  // The animation runs Loop times in the real banner, so the video records every loop.
+  const loops = Math.max(1, Math.round(Number(animLoop) || 1))
+  const animSeconds = animDuration * loops
+  const exportSeconds = Math.max(animSeconds, longestVideo)
+  const videoSetsLength = longestVideo > animSeconds
   const totalFrames = Math.max(1, Math.round(exportSeconds * fps))
   // The sound switch only means something when there's footage to take sound from.
   const hasFootage = elements.some((el) => el.visible && el.type === 'video' && el.videoUrl)
@@ -60,11 +63,11 @@ export default function VideoExportModal({ onClose, bannerName }) {
       const html = await buildPreviewHtml({
         elements, groups, canvasWidth, canvasHeight,
         bannerName: bannerName || 'banner',
-        activeTemplate, animStopPoints, animDuration,
+        activeTemplate, animStopPoints, animDuration, animLoop,
       })
       const out = await renderBannerVideo({
         html, elements, width: canvasWidth, height: canvasHeight, includeAudio, authToken: token,
-        duration: animDuration, fps,
+        duration: animSeconds, fps,
         onProgress: setProgress,
         signal: controller.signal,
       })
@@ -150,8 +153,8 @@ export default function VideoExportModal({ onClose, bannerName }) {
                   {fmtSeconds(exportSeconds)}
                   <span className="block text-gray-500">
                     {videoSetsLength
-                      ? `Set by the video, which is longer than the ${fmtSeconds(animDuration)} animation. The animation holds its last frame while the video finishes.`
-                      : `The animation's length${longestVideo ? ' — longer than the video' : ''}.`}
+                      ? `Set by the video, which is longer than the ${fmtSeconds(animSeconds)} animation${loops > 1 ? ` (${loops} loops)` : ''}. The animation holds its last frame while the video finishes.`
+                      : `The animation's length${loops > 1 ? ` — ${loops} loops of ${fmtSeconds(animDuration)}` : ''}${longestVideo ? ', longer than the video' : ''}.`}
                   </span>
                 </span>
               </div>
