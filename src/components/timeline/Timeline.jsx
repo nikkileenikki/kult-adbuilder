@@ -1,6 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react'
 import gsap from 'gsap'
-import { addAnimationToTimeline } from '../../utils/animationSpec.js'
+import { addAnimationToTimeline, repeatInfo } from '../../utils/animationSpec.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
@@ -670,9 +670,12 @@ function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, durati
   const isBatch = batch.anims.length > 1
   // A custom rotation reads like the presets ("rotate45", "rotate-90") so the bar
   // shows the angle, not the internal "rotateCustom" type name.
+  // With repeats the bar covers every play (plus the gaps between), so its length on
+  // the ruler is the time the animation really occupies; "×3" says how many plays.
+  const { repeat, repeatDelay, span } = repeatInfo(anim)
   const label = batch.anims
     .map((a) => (a.type === 'rotateCustom' ? `rotate${Number.isFinite(Number(a.rotateDeg)) ? Number(a.rotateDeg) : 0}` : a.type))
-    .join(' + ')
+    .join(' + ') + (repeat ? ` ×${repeat + 1}` : '')
 
   const onDoubleClick = (e) => {
     e.preventDefault(); e.stopPropagation()
@@ -690,7 +693,7 @@ function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, durati
     const origStart = anim.startTime || 0
     const origDur = anim.duration || 1
     const onMove = (mv) => {
-      const newStart = Math.max(0, Math.min(totalDuration - origDur, origStart + (mv.clientX - startX) / pxPerSec))
+      const newStart = Math.max(0, Math.min(totalDuration - span, origStart + (mv.clientX - startX) / pxPerSec))
       onUpdateTiming({ startTime: Math.round(newStart * 10) / 10, duration: origDur })
     }
     const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
@@ -700,10 +703,15 @@ function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, durati
   const onResizeMouseDown = (e) => {
     e.preventDefault(); e.stopPropagation()
     const startX = e.clientX
-    const origDur = anim.duration || 1
     const origStart = anim.startTime || 0
     const onMove = (mv) => {
-      const newDur = Math.max(0.1, Math.min(totalDuration - origStart, origDur + (mv.clientX - startX) / pxPerSec))
+      // The handle sits at the end of the last play, so dragging it changes the length
+      // of one play such that the whole span ends under the pointer.
+      const plays = repeat + 1
+      const gaps = repeatDelay * repeat
+      const maxDur = (totalDuration - origStart - gaps) / plays
+      const wanted = (span + (mv.clientX - startX) / pxPerSec - gaps) / plays
+      const newDur = Math.max(0.1, Math.min(maxDur, wanted))
       onUpdateTiming({ startTime: origStart, duration: Math.round(newDur * 10) / 10 })
     }
     const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
@@ -711,7 +719,7 @@ function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, durati
   }
 
   const left = (anim.startTime || 0) * pxPerSec
-  const width = Math.max((anim.duration || 1) * pxPerSec, 30)
+  const width = Math.max(span * pxPerSec, 30)
   const top = row * 30 + 4
 
   return (
