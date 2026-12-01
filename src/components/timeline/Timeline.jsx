@@ -105,9 +105,15 @@ export default function Timeline() {
         const t = tl.time()
         for (let i = 0; i < validStops.length; i++) {
           const sp = validStops[i]
-          if (t >= sp && !stopFired[sp]) { stopFired[sp] = true; tl.pause(sp); break }
+          // Pause at sp within the loop that's playing: pause(sp) alone is measured from
+          // the start of all loops, so on loop 2 it jumped back into loop 1 and the
+          // banner never finished its loops. Same as pause(sp) when it doesn't loop.
+          if (t >= sp && !stopFired[sp]) { stopFired[sp] = true; tl.pause(tl.totalTime() - t + sp); break }
         }
       })
+      // Each loop is a fresh play-through, so its stop points pause it again —
+      // mirrors the onRepeat reset in exportBanner.js's buildAnimationJS.
+      tl.eventCallback('onRepeat', () => { validStops.forEach((sp) => { stopFired[sp] = false }) })
     }
     // suppressEvents left at its default (true) — pre-marking stopFired above already
     // handles correctness, and suppressing here means this programmatic resume-seek
@@ -424,6 +430,7 @@ export default function Timeline() {
                 <input type="number" value={loop} min={1} max={999}
                   onChange={(e) => setLoop(Number(e.target.value))}
                   className="bg-gray-700 rounded px-2 py-0.5 text-sm w-14 text-white" />
+                <AdLengthWarning duration={duration} loops={loop} />
               </div>
               <button
                 onClick={playing ? stop : play}
@@ -757,3 +764,27 @@ function TrackBtn({ title, onClick, children, danger }) {
   )
 }
 
+
+// Common display-ad limits (IAB guidance, followed by Flashtalking and most networks):
+// total animation of about 30 seconds and no more than 3 loops. Banners over them are
+// often rejected at upload or trafficking, so this flags it where Loop and Duration are
+// set — advice only, since some placements allow more.
+const AD_MAX_SECONDS = 30
+const AD_MAX_LOOPS = 3
+
+function AdLengthWarning({ duration, loops }) {
+  const n = Math.max(1, Math.round(Number(loops) || 1))
+  const total = (Number(duration) || 0) * n
+  const issues = []
+  if (n > AD_MAX_LOOPS) issues.push(`${n} loops (most ad specs allow ${AD_MAX_LOOPS})`)
+  if (total > AD_MAX_SECONDS) issues.push(`${Math.round(total * 10) / 10}s in total (most specs allow ${AD_MAX_SECONDS}s)`)
+  if (!issues.length) return null
+  return (
+    <span
+      title={`This banner runs ${issues.join(' and ')}. Ad networks often reject banners over these limits — check your placement's spec.`}
+      className="flex items-center text-amber-400 cursor-help"
+    >
+      <i className="fa-solid fa-triangle-exclamation" style={{ fontSize: 11 }} />
+    </span>
+  )
+}

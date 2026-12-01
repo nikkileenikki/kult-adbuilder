@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { animationToScript } from './animationSpec.js'
+import { animationToScript, num } from './animationSpec.js'
 
 function buildElementCSS(el) {
   const styles = [
@@ -117,12 +117,15 @@ function buildElementsHTML(sorted, groups) {
   return parts.join('\n    ')
 }
 
-function buildAnimationJS(elements, stopPoints, animDuration) {
+function buildAnimationJS(elements, stopPoints, animDuration, animLoop) {
   // Assigns the shared `tl` var (declared at the top of the exported script, see
   // _buildHTML) instead of a locally-scoped `var tl` — invisible-layer actions like
   // "jump to X seconds" and "resume timeline" (buildActionJS below) need to reach the
   // same timeline instance from a separate event-listener function, not a fresh one.
-  const lines = ['tl = gsap.timeline({ repeat: 0 });']
+  // The timeline's Loop setting. This used to be hardcoded to play once, so a banner set
+  // to loop 3 times looped in the editor's preview but played once in the real ad.
+  const loops = Math.max(1, Math.min(999, Math.round(num(animLoop, 1))))
+  const lines = [`tl = gsap.timeline({ repeat: ${loops - 1} });`]
   elements.forEach((el) => {
     if (!el.visible) return
     // What each animation type does lives in animationSpec.js, shared with the editor's
@@ -186,9 +189,10 @@ function buildAnimationJS(elements, stopPoints, animDuration) {
     var t = tl.time();
     for (var i = 0; i < ktStops.length; i++) {
       var sp = ktStops[i];
-      if (t >= sp && !ktStopFired[sp]) { ktStopFired[sp] = true; tl.pause(sp); break; }
+      if (t >= sp && !ktStopFired[sp]) { ktStopFired[sp] = true; tl.pause(ktLoopTime(sp)); break; }
     }
-  });`)
+  });
+  tl.eventCallback('onRepeat', function() { ktMarkStopsUpTo(0); });`)
   }
   return lines.join('\n')
 }
@@ -324,7 +328,10 @@ function buildActionJS(action, elements) {
       // since nothing was left to call .play(). A stop point is the tool for "land
       // here and hold" — a jump's whole point is "go here and keep going."
       const t = Number(action.time) || 0
-      return `if (tl) { ktMarkStopsUpTo(${t}); tl.seek(${t}); tl.play(); }`
+      // ktLoopTime: within the loop that's playing. A bare seek(t) is measured from the
+      // start of *all* loops, so jumping during loop 3 used to drop back into loop 1 and
+      // play extra loops. Identical to seek(t) when the banner doesn't loop.
+      return `if (tl) { ktMarkStopsUpTo(${t}); tl.seek(ktLoopTime(${t})); tl.play(); }`
     }
     case 'restart':
       // Un-arms every stop point (marks all "not yet fired", since none of them are
@@ -482,12 +489,12 @@ function jsStr(value) {
   return JSON.stringify(String(value ?? '')).replace(/</g, '\\u003c')
 }
 
-export async function buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration }) {
-  return _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration })
+export async function buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop }) {
+  return _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
 }
 
-export async function exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration }) {
-  const blob = await _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration })
+export async function exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop }) {
+  const blob = await _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -512,10 +519,10 @@ function substituteTemplateTokens(activeTemplate) {
 
 // Builds the exported index.html as a string. Used for both the real ZIP export and the
 // live canvas preview (which skips the base64->file swap since there's no zip to reference).
-async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, customHtml, customJs, customCss, imageFiles, inlineTemplateCss, animStopPoints, animDuration }) {
+async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, customHtml, customJs, customCss, imageFiles, inlineTemplateCss, animStopPoints, animDuration, animLoop }) {
   const sorted = [...elements].sort((a, b) => a.zIndex - b.zIndex)
   const elementsHTML = buildElementsHTML(sorted, groups)
-  const animJS = buildAnimationJS(sorted, animStopPoints, animDuration)
+  const animJS = buildAnimationJS(sorted, animStopPoints, animDuration, animLoop)
   const clickTagJS = buildClickTagJS(sorted)
   const trackingJS = buildTrackingJS(sorted)
   const hoverEffectJS = buildHoverEffectJS(sorted)
@@ -598,6 +605,7 @@ async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerN
   var ktStops = [];
   var ktStopFired = {};
   function ktMarkStopsUpTo(t) { ktStops.forEach(function(sp) { ktStopFired[sp] = sp <= t; }); }
+  function ktLoopTime(t) { return tl.totalTime() - tl.time() + t; }
   function init() {
     addEvent();
   }
@@ -630,7 +638,7 @@ ${videoCueJS}
   return { html, templateCss }
 }
 
-async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration }) {
+async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop }) {
   const zip = new JSZip()
 
   // Extract base64 images into root folder
@@ -665,7 +673,7 @@ async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerNa
 
   const { html, templateCss } = await _buildHTML({
     elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate,
-    customHtml, customJs, customCss, imageFiles, inlineTemplateCss: false, animStopPoints, animDuration,
+    customHtml, customJs, customCss, imageFiles, inlineTemplateCss: false, animStopPoints, animDuration, animLoop,
   })
   const sorted = [...elements].sort((a, b) => a.zIndex - b.zIndex)
   const manifestJS = buildManifestJS({ canvasWidth, canvasHeight, elements: sorted, customManifest })
@@ -679,11 +687,11 @@ async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerNa
 
 // Live preview HTML for the canvas — same rendering path as export, base64 images kept inline
 // (no zip to reference files from) and template CSS inlined as a <style> tag.
-export async function buildPreviewHtml({ elements, groups, canvasWidth, canvasHeight, bannerName, activeTemplate, animStopPoints, animDuration }) {
+export async function buildPreviewHtml({ elements, groups, canvasWidth, canvasHeight, bannerName, activeTemplate, animStopPoints, animDuration, animLoop }) {
   const { customHtml, customJs, customCss } = substituteTemplateTokens(activeTemplate)
   const { html } = await _buildHTML({
     elements, groups, canvasWidth, canvasHeight, bannerName: bannerName || 'preview', politeLoad: false,
-    activeTemplate, customHtml, customJs, customCss, imageFiles: [], inlineTemplateCss: true, animStopPoints, animDuration,
+    activeTemplate, customHtml, customJs, customCss, imageFiles: [], inlineTemplateCss: true, animStopPoints, animDuration, animLoop,
   })
   return html
 }

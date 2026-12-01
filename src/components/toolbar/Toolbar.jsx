@@ -129,7 +129,7 @@ export default function Toolbar() {
 
   const handleExportZip = async () => {
     setMenuOpen(false)
-    await exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration })
+    await exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
   }
 
   const handleSave = () => {
