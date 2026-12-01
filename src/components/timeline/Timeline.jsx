@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect } from 'react'
+import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react'
 import gsap from 'gsap'
 import { addAnimationToTimeline, repeatInfo } from '../../utils/animationSpec.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
@@ -16,7 +16,7 @@ export default function Timeline() {
     animStopPoints: stopPoints, addAnimStopPoint, updateAnimStopPoint, removeAnimStopPoint,
   } = useCanvasStore()
   const { saveState } = useHistoryStore()
-  const { openModal } = useUiStore()
+  const { openModal, animClipboard, setAnimClipboard } = useUiStore()
   const [playing, setPlaying] = useState(false)
   const [playhead, setPlayhead] = useState(0)
   const [timeZoom, setTimeZoom] = useState(1)          // 0.5x … 4x
@@ -24,6 +24,8 @@ export default function Timeline() {
   const [renamingId, setRenamingId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
   const [selectedStopPoint, setSelectedStopPoint] = useState(null)
+  // Time a dragged animation bar is currently snapped to, drawn as a guide line.
+  const [snapGuide, setSnapGuide] = useState(null)
   const tlRef = useRef(null)
   const rafRef = useRef(null)
   const scrubTlRef = useRef(null)
@@ -124,6 +126,39 @@ export default function Timeline() {
     if (seekTo != null && seekTo > 0) tl.seek(seekTo)
     return tl
   }, [elements, stopPoints, duration])
+
+  // Everything a dragged bar's edges can snap to. Each animation contributes its start
+  // and end — the end of its whole span, repeats and gaps included — keyed by
+  // element:index so the bar being dragged can ignore its own edges.
+  const snapTimes = useMemo(() => {
+    const out = [{ t: 0 }, { t: duration }, { t: playhead }, ...stopPoints.map((t) => ({ t }))]
+    elements.forEach((el) => (el.animations || []).forEach((a, i) => {
+      const start = Number(a.startTime) || 0
+      const key = `${el.id}:${i}`
+      out.push({ t: start, key }, { t: start + repeatInfo(a).span, key })
+    }))
+    return out
+  }, [elements, duration, playhead, stopPoints])
+
+  // ── Copy / paste animations between layers ─────────────────────────────────
+  const copyAnimations = (el) => {
+    setAnimClipboard({ anims: (el.animations || []).map((a) => ({ ...a })), fromName: layerLabel(el) })
+  }
+  // Pasted animations keep their timing and settings and are added after the target's
+  // own. Combined groups get fresh batch ids: reusing the source's would merge them
+  // with any group already on the target carrying the same id.
+  const pasteAnimations = (el) => {
+    if (!animClipboard) return
+    saveState()
+    const fresh = {}
+    const stamp = Date.now()
+    const pasted = animClipboard.anims.map((a, i) => {
+      if (!a.batchId) return { ...a }
+      fresh[a.batchId] = fresh[a.batchId] || `batch_${stamp}_${i}`
+      return { ...a, batchId: fresh[a.batchId] }
+    })
+    updateElement(el.id, { animations: [...(el.animations || []), ...pasted] })
+  }
 
   // ── Play / Stop ─────────────────────────────────────────────────────────────
   const play = useCallback(() => {
@@ -593,6 +628,17 @@ export default function Timeline() {
                     <TrackBtn title="Add Animation" onClick={(e) => { e.stopPropagation(); setSelected(el.id); openModal('animation') }}>
                       <i className="fa-solid fa-wand-magic-sparkles" style={{ fontSize: 13 }} />
                     </TrackBtn>
+                    {(el.animations || []).length > 0 && (
+                      <TrackBtn title="Copy this layer's animations" onClick={(e) => { e.stopPropagation(); copyAnimations(el) }}>
+                        <i className="fa-solid fa-clipboard" style={{ fontSize: 12 }} />
+                      </TrackBtn>
+                    )}
+                    {animClipboard && (
+                      <TrackBtn title={`Paste ${animClipboard.anims.length} animation${animClipboard.anims.length > 1 ? 's' : ''} from "${animClipboard.fromName}"`}
+                        onClick={(e) => { e.stopPropagation(); pasteAnimations(el) }}>
+                        <i className="fa-solid fa-paste" style={{ fontSize: 12 }} />
+                      </TrackBtn>
+                    )}
                     <TrackBtn title="Duplicate" onClick={(e) => { e.stopPropagation(); onDuplicate(el.id) }}>
                       <i className="fa-solid fa-copy" style={{ fontSize: 13 }} />
                     </TrackBtn>
@@ -604,6 +650,9 @@ export default function Timeline() {
 
                 <div className="relative" style={{ minWidth: totalWidth, flexGrow: 1, background: 'rgb(17,24,39)', minHeight: trackH }}>
                   <div className="absolute top-0 bottom-0 w-0.5 bg-yellow-400 z-20 pointer-events-none" style={{ left: playheadLeft }} />
+                  {snapGuide != null && (
+                    <div className="absolute top-0 bottom-0 w-px bg-sky-400 z-20 pointer-events-none" style={{ left: snapGuide * PX_PER_SEC }} />
+                  )}
                   {animBatches.map((batch) => (
                     <DraggableAnimBlock
                       key={batch.indices.join('-')}
@@ -617,6 +666,8 @@ export default function Timeline() {
                         batch.indices.forEach((i) => { anims[i] = { ...anims[i], startTime: st, duration: dur } })
                         updateElement(el.id, { animations: anims })
                       }}
+                      snapTimes={snapTimes}
+                      onSnapGuide={setSnapGuide}
                       onDelete={() => {
                         const remove = new Set(batch.indices)
                         updateElement(el.id, { animations: (el.animations || []).filter((_, i) => !remove.has(i)) })
@@ -664,7 +715,7 @@ function getAnimBatches(animations) {
 }
 
 // ── Draggable animation block ────────────────────────────────────────────────
-function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, duration: totalDuration, pxPerSec, row = 0 }) {
+function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, duration: totalDuration, pxPerSec, row = 0, snapTimes = [], onSnapGuide = () => {} }) {
   const { openModal } = useUiStore()
   const anim = batch.anims[0]
   const isBatch = batch.anims.length > 1
@@ -687,16 +738,36 @@ function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, durati
     })
   }
 
+  // Snap targets other than this bar's own edges, and the pull distance: 6px on screen,
+  // so it feels the same at every timeline zoom. Hold Alt to place freely.
+  const own = new Set(batch.indices.map((i) => `${elementId}:${i}`))
+  const targets = snapTimes.filter((s) => !own.has(s.key)).map((s) => s.t)
+  const reach = 6 / pxPerSec
+  const nearest = (t) => targets.reduce((best, x) => (Math.abs(x - t) < Math.abs((best ?? Infinity) - t) ? x : best), null)
+
   const onBodyMouseDown = (e) => {
     e.preventDefault(); e.stopPropagation()
     const startX = e.clientX
     const origStart = anim.startTime || 0
     const origDur = anim.duration || 1
     const onMove = (mv) => {
-      const newStart = Math.max(0, Math.min(totalDuration - span, origStart + (mv.clientX - startX) / pxPerSec))
-      onUpdateTiming({ startTime: Math.round(newStart * 10) / 10, duration: origDur })
+      const raw = origStart + (mv.clientX - startX) / pxPerSec
+      // Either edge may snap; whichever lands closer wins.
+      let newStart = Math.round(raw * 10) / 10
+      let guide = null
+      if (!mv.altKey) {
+        const s = nearest(raw), e2 = nearest(raw + span)
+        const ds = s == null ? Infinity : Math.abs(s - raw)
+        const de = e2 == null ? Infinity : Math.abs(e2 - (raw + span))
+        if (Math.min(ds, de) <= reach) {
+          if (ds <= de) { newStart = s; guide = s } else { newStart = e2 - span; guide = e2 }
+        }
+      }
+      newStart = Math.max(0, Math.min(totalDuration - span, newStart))
+      onSnapGuide(guide)
+      onUpdateTiming({ startTime: Math.round(newStart * 100) / 100, duration: origDur })
     }
-    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+    const onUp = () => { onSnapGuide(null); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
     window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp)
   }
 
@@ -710,11 +781,16 @@ function DraggableAnimBlock({ batch, elementId, onUpdateTiming, onDelete, durati
       const plays = repeat + 1
       const gaps = repeatDelay * repeat
       const maxDur = (totalDuration - origStart - gaps) / plays
-      const wanted = (span + (mv.clientX - startX) / pxPerSec - gaps) / plays
+      const rawEnd = origStart + span + (mv.clientX - startX) / pxPerSec
+      const snap = mv.altKey ? null : nearest(rawEnd)
+      const snapped = snap != null && Math.abs(snap - rawEnd) <= reach && snap > origStart
+      const wanted = ((snapped ? snap : rawEnd) - origStart - gaps) / plays
       const newDur = Math.max(0.1, Math.min(maxDur, wanted))
-      onUpdateTiming({ startTime: origStart, duration: Math.round(newDur * 10) / 10 })
+      onSnapGuide(snapped ? snap : null)
+      // Snapped ends keep the exact target time; free drags round to 0.1s as before.
+      onUpdateTiming({ startTime: origStart, duration: snapped ? Math.round(newDur * 1000) / 1000 : Math.round(newDur * 10) / 10 })
     }
-    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+    const onUp = () => { onSnapGuide(null); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
     window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp)
   }
 

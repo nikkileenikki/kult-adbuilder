@@ -16,6 +16,10 @@ export const useUiStore = create(persist((set) => ({
   activeBrandId: null,   // brand guide selected in the header, used by AI design/image generation
   brandListVersion: 0,   // bumped whenever brands are created/edited/deleted, so any
                           // component showing a brand list (e.g. the header select) can refetch
+  // Animations copied from a timeline row, waiting to be pasted onto another layer.
+  // Session-only (not in partialize below), like an ordinary clipboard.
+  animClipboard: null,   // { anims: [...], fromName } | null
+  setAnimClipboard: (v) => set({ animClipboard: v }),
   openModal: (name, data = null) => set({ activeModal: name, modalData: data }),
   closeModal: () => set({ activeModal: null, modalData: null }),
   setCanvasZoom: (zoom) => set({ canvasZoom: Math.min(200, Math.max(25, zoom)) }),
