@@ -4,6 +4,7 @@ import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import { Modal } from './AddTextModal.jsx'
 import { layerLabel } from '../../utils/layerLabel.js'
+import { keyframeSteps } from '../../utils/animationSpec.js'
 
 // Grouped by what each suits. "Out" eases decelerate into place, which suits elements
 // arriving; "in" eases accelerate away, which suits exits (fade/slide/scale out) — the
@@ -70,6 +71,31 @@ const ANIM_GROUPS = [
     { value: 'bounce',    label: 'Bounce' },
     { value: 'heartbeat', label: 'Heartbeat' },
   ]},
+  { label: 'Text Reveal', textOnly: true, options: [
+    { value: 'revealLetters', label: 'Letter by Letter' },
+    { value: 'revealWords',   label: 'Word by Word' },
+    { value: 'typewriter',    label: 'Typewriter' },
+  ]},
+  { label: 'Keyframes', options: [
+    { value: 'keyframes', label: 'Keyframes / Motion Path' },
+  ]},
+]
+
+// Text reveals split a text layer into letters/words, so they only apply to text.
+const TEXT_TYPES = new Set(['revealLetters','revealWords','typewriter'])
+
+// A starting point for a new keyframe animation: out to a point and back home.
+const DEFAULT_STEPS = [
+  { at: 0,   x: 0,  y: 0,   scale: 1, rotation: 0, opacity: 100 },
+  { at: 50,  x: 60, y: -40, scale: 1, rotation: 0, opacity: 100 },
+  { at: 100, x: 0,  y: 0,   scale: 1, rotation: 0, opacity: 100 },
+]
+const STEP_FIELDS = [
+  { key: 'x', label: 'X', step: 10 },
+  { key: 'y', label: 'Y', step: 10 },
+  { key: 'scale', label: 'Scale', step: 0.1 },
+  { key: 'rotation', label: 'Rot°', step: 15 },
+  { key: 'opacity', label: 'Opac%', step: 10 },
 ]
 
 const SLIDE_TYPES = new Set([
@@ -81,6 +107,52 @@ const ROTATE_TYPES = new Set(['rotate90','rotate180','rotate270','rotate360','ro
 const ATTENTION_TYPES = new Set(['pulse','shake','bounce','heartbeat'])
 // Attention effects that scale, and so honour the pivot point.
 const SCALING_ATTENTION = new Set(['pulse','heartbeat'])
+
+// The keyframe step editor: one row per pose. The first step is always at 0% and the
+// last at 100%; steps in between can be placed anywhere.
+function KeyframeSteps({ steps, setSteps }) {
+  const set = (i, key, value) => setSteps(steps.map((s, k) => (k === i ? { ...s, [key]: value } : s)))
+  const addStep = () => {
+    const last = steps.length - 1
+    const prev = steps[last - 1]
+    const at = Math.round(((Number(prev.at) || 0) + 100) / 2)
+    setSteps([...steps.slice(0, last), { ...prev, at }, steps[last]])
+  }
+  const cell = 'w-full min-w-0 bg-gray-700 rounded px-1 py-1 text-xs text-gray-200 disabled:opacity-50'
+  return (
+    <div>
+      <label className="text-xs text-gray-400 block mb-1">
+        Keyframe Steps <span className="text-gray-500">— X/Y move from the layer's place, in px</span>
+      </label>
+      <div className="grid gap-1 items-center text-[10px] text-gray-500" style={{ gridTemplateColumns: '2.4rem repeat(5, minmax(0,1fr)) 1rem' }}>
+        <span>At %</span>
+        {STEP_FIELDS.map((f) => <span key={f.key}>{f.label}</span>)}
+        <span />
+        {steps.map((s, i) => {
+          const fixed = i === 0 || i === steps.length - 1
+          return (
+            <React.Fragment key={i}>
+              <input type="number" aria-label={`Step ${i + 1} time`} className={cell} min={0} max={100} step={5}
+                value={fixed ? (i === 0 ? 0 : 100) : s.at} disabled={fixed}
+                onChange={(e) => set(i, 'at', e.target.value)} />
+              {STEP_FIELDS.map((f) => (
+                <input key={f.key} type="number" aria-label={`Step ${i + 1} ${f.label}`} className={cell} step={f.step}
+                  value={s[f.key]} onChange={(e) => set(i, f.key, e.target.value)} />
+              ))}
+              {fixed || steps.length <= 2 ? <span /> : (
+                <button onClick={() => setSteps(steps.filter((_, k) => k !== i))} title="Remove this step"
+                  className="text-gray-500 hover:text-red-400 text-xs leading-none">✕</button>
+              )}
+            </React.Fragment>
+          )
+        })}
+      </div>
+      {steps.length < 12 && (
+        <button onClick={addStep} className="mt-1 text-xs text-blue-400 hover:text-blue-300">+ Add step</button>
+      )}
+    </div>
+  )
+}
 
 export default function AnimationModal() {
   const { elements, selectedId, updateElement } = useCanvasStore()
@@ -124,12 +196,21 @@ export default function AnimationModal() {
   const [rotateDeg, setRotateDeg] = useState(String(srcRotate.rotateDeg ?? 45))
   const srcBlur = batchAnims.find((a) => a.type === 'blurIn') ?? initAnim
   const [blurPx, setBlurPx] = useState(String(srcBlur.blurPx ?? 10))
+  const srcKeyframes = batchAnims.find((a) => a.type === 'keyframes') ?? initAnim
+  const [steps, setSteps] = useState(() => {
+    const saved = keyframeSteps(srcKeyframes.keyframes)
+    return saved.length >= 2 ? saved : DEFAULT_STEPS
+  })
   const [startTime, setStartTime] = useState(initAnim.startTime ?? 0)
   const [duration, setDuration] = useState(initAnim.duration ?? 1)
   const [ease, setEase] = useState(initAnim.ease ?? 'power1.out')
   // "Also apply to": only when adding (editing changes one existing animation).
   const canStagger = !isEdit && !isAddToBatch
   const otherLayers = [...elements].filter((e) => e.id !== selectedId).sort((a, b) => b.zIndex - a.zIndex)
+  // The layer being animated; text reveals are only offered for text.
+  const targetEl = elements.find((e) => e.id === (modalData?.elementId ?? selectedId))
+  const isText = targetEl?.type === 'text'
+  const groups = ANIM_GROUPS.filter((g) => !g.textOnly || isText)
   const [alsoApply, setAlsoApply] = useState(() => new Set())
   const [stagger, setStagger] = useState('0.15')
   const toggleAlso = (id) => setAlsoApply((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -145,14 +226,17 @@ export default function AnimationModal() {
   const hasRotate = [...selected].some((t) => ROTATE_TYPES.has(t))
   const hasBlur   = selected.has('blurIn')
   const hasAttention = [...selected].some((t) => ATTENTION_TYPES.has(t))
+  const hasKeyframes = selected.has('keyframes')
   const onlyAttention = selected.size > 0 && [...selected].every((t) => ATTENTION_TYPES.has(t))
   const repeatCount = Math.max(0, Math.min(20, Math.round(Number(repeat) || 0)))
   // Scale and rotation share one pivot setting.
-  const hasPivot  = hasScale || hasRotate || [...selected].some((t) => SCALING_ATTENTION.has(t))
+  const hasPivot  = hasScale || hasRotate || hasKeyframes || [...selected].some((t) => SCALING_ATTENTION.has(t))
   const hasCustomRotate = selected.has('rotateCustom')
 
   const toggle = (value) => {
     if (ATTENTION_TYPES.has(value) && !selected.has(value) && repeatCount === 0) setRepeat('2')
+    // Keyframes travel between poses, which suits an in-out ease better than the default.
+    if (value === 'keyframes' && !selected.has(value) && ease === 'power1.out') setEase('power1.inOut')
     if (isEdit && !isBatch) {
       setSelected(new Set([value]))
     } else {
@@ -189,6 +273,7 @@ export default function AnimationModal() {
       if (type === 'blurIn') return { blurPx: parsedBlur }
       if (SCALING_ATTENTION.has(type)) return { strength: parsedStrength, transformOrigin }
       if (ATTENTION_TYPES.has(type)) return { strength: parsedStrength }
+      if (type === 'keyframes') return { keyframes: keyframeSteps(steps), transformOrigin }
       return {}
     }
 
@@ -252,8 +337,11 @@ export default function AnimationModal() {
       const targets = [el, ...otherLayers.filter((o) => alsoApply.has(o.id))]
       const stamp = Date.now()
       targets.forEach((target, k) => {
-        const batchId = selected.size > 1 ? `batch_${stamp}_${k}` : undefined
-        const newAnims = [...selected].map((type) => ({
+        // Text reveals are skipped on the "also apply to" layers that aren't text.
+        const types = [...selected].filter((type) => target.type === 'text' || !TEXT_TYPES.has(type))
+        if (!types.length) return
+        const batchId = types.length > 1 ? `batch_${stamp}_${k}` : undefined
+        const newAnims = types.map((type) => ({
           ...(batchId ? { batchId } : {}),
           type, startTime: Math.round((startTime + k * staggerSec) * 1000) / 1000, duration, ease, ...repeatFields,
           ...paramsFor(type),
@@ -266,7 +354,7 @@ export default function AnimationModal() {
 
   return (
     <Modal title={isBatch ? 'Edit Combined Animation' : isAddToBatch ? 'Add to Combined Animation' : isEdit ? 'Edit Animation' : 'Add Animation'} onClose={closeModal}>
-      <div className="space-y-3">
+      <div className="space-y-3 max-h-[80vh] overflow-y-auto pr-1">
         {isBatch ? (
           <div>
             <label className="text-xs text-gray-400 block mb-1">
@@ -275,7 +363,7 @@ export default function AnimationModal() {
             </label>
             <p className="text-xs text-gray-500 mb-1">Toggle to add/remove effects from this group</p>
             <div className="space-y-2">
-              {ANIM_GROUPS.map((group) => (
+              {groups.map((group) => (
                 <div key={group.label}>
                   <div className="text-xs text-gray-500 mb-1">{group.label}</div>
                   <div className="flex flex-wrap gap-1">
@@ -300,7 +388,7 @@ export default function AnimationModal() {
               {(!isEdit || isAddToBatch) && selected.size > 0 && <span className="text-blue-400 ml-1">({selected.size} selected)</span>}
             </label>
             <div className="space-y-2">
-              {ANIM_GROUPS.map((group) => (
+              {groups.map((group) => (
                 <div key={group.label}>
                   <div className="text-xs text-gray-500 mb-1">{group.label}</div>
                   <div className="flex flex-wrap gap-1">
@@ -381,6 +469,8 @@ export default function AnimationModal() {
             </div>
           )}
         </div>
+
+        {hasKeyframes && <KeyframeSteps steps={steps} setSteps={setSteps} />}
 
         <div className="grid grid-cols-2 gap-2">
           <div>
