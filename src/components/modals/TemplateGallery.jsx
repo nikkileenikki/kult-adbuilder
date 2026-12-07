@@ -5,6 +5,11 @@ import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import { useAuthStore } from '../../store/authStore.js'
 import useEscapeKey from '../../hooks/useEscapeKey.js'
+import { startSkinner } from '../../utils/skinner.js'
+
+// Built-in formats listed ahead of the templates. A skinner isn't one fixed size: it's
+// panels framing the publisher's page, built in its own editor mode (see skinner.js).
+const SKINNER_ID = '__skinner'
 
 const CATEGORY_LABELS = {
   standard: 'Standard',
@@ -23,7 +28,7 @@ const VAR_TYPE_ICONS = {
 }
 
 export default function TemplateGallery() {
-  const { closeModal, setTemplateBuilder } = useUiStore()
+  const { closeModal, setTemplateBuilder, setCanvasZoom } = useUiStore()
   const { saveState, setCanvasSize } = useCanvasStore()
   const { saveState: hist } = useHistoryStore()
   const { token, user } = useAuthStore()
@@ -103,6 +108,22 @@ export default function TemplateGallery() {
       animLoop: 1,
     })
     closeModal()
+  }
+
+  const useSkinner = () => {
+    const s = useCanvasStore.getState()
+    const has = s.elements.length || s.skinner
+    if (has && !confirm(s.skinner
+      ? 'Start a new skinner? The skinner that is open now is replaced.'
+      : 'Start a skinner? The current layers are replaced.')) return
+    startSkinner()
+    closeModal()
+    requestAnimationFrame(() => {
+      const vp = document.getElementById('canvas-viewport')
+      if (!vp) return
+      const scale = Math.min((vp.clientWidth - 80) / 1280, (vp.clientHeight - 80) / 250)
+      setCanvasZoom(Math.max(25, Math.min(200, Math.round(scale * 100 / 5) * 5)))
+    })
   }
 
   const newTemplate = () => {
@@ -192,6 +213,25 @@ export default function TemplateGallery() {
         {/* Grid */}
         <div className="flex-1 overflow-y-auto p-5">
           <div className="grid grid-cols-3 gap-4">
+            <div
+              onClick={() => setSelected(SKINNER_ID)}
+              onDoubleClick={useSkinner}
+              data-template="skinner"
+              className={`relative cursor-pointer rounded-lg overflow-hidden border-2 transition-all ${
+                selected === SKINNER_ID ? 'border-blue-500' : 'border-gray-700 hover:border-gray-500'
+              }`}
+            >
+              <div className="bg-gray-900 flex items-center justify-center" style={{ height: 120 }}>
+                <SkinnerPreview />
+              </div>
+              <div className="bg-gray-700 px-3 py-2">
+                <div className="font-semibold text-sm text-white truncate">Skinner</div>
+                <div className="text-xs text-gray-400 mt-0.5 mb-1.5">Top, sides and optional bottom panel</div>
+                <div className="flex flex-wrap gap-1">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded border bg-gray-800 border-gray-600 text-gray-400">Responsive</span>
+                </div>
+              </div>
+            </div>
             {allTemplates.map((tpl) => {
               const activeSizeKey = selected === tpl.id ? sizeKeyFor(tpl) : Object.keys(tpl.sizes)[0]
               const activeSize = tpl.sizes[activeSizeKey]
@@ -296,13 +336,28 @@ export default function TemplateGallery() {
           <button onClick={closeModal} className="bg-gray-700 hover:bg-gray-600 text-white px-4 py-1.5 rounded text-sm">Cancel</button>
           <button
             disabled={!selected}
-            onClick={() => { const tpl = allTemplates.find((t) => t.id === selected); if (tpl) loadTemplate(tpl, sizeKeyFor(tpl)) }}
+            onClick={() => {
+              if (selected === SKINNER_ID) { useSkinner(); return }
+              const tpl = allTemplates.find((t) => t.id === selected); if (tpl) loadTemplate(tpl, sizeKeyFor(tpl))
+            }}
             className="bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-4 py-1.5 rounded text-sm"
           >
             Use Template
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// A page framed by the skinner's panels.
+function SkinnerPreview() {
+  return (
+    <div className="relative" style={{ width: 128, height: 80 }} aria-hidden>
+      <div className="absolute bg-pink-500/80 rounded-sm" style={{ left: 0, top: 0, width: 26, height: 80 }} />
+      <div className="absolute bg-pink-500/80 rounded-sm" style={{ right: 0, top: 0, width: 26, height: 80 }} />
+      <div className="absolute bg-pink-400 rounded-sm" style={{ left: 27, top: 0, width: 74, height: 18 }} />
+      <div className="absolute bg-gray-200 rounded-sm" style={{ left: 27, top: 19, width: 74, height: 61 }} />
     </div>
   )
 }

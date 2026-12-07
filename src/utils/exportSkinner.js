@@ -15,9 +15,9 @@ import {
   buildElementsHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
-import { SKINNER_SURFACES, resolveAnchor, allSurfaces } from './skinner.js'
+import { resolveAnchor, allSurfaces, sideFit, skinnerClickTagCount, activeSurfaceDefs, MAX_CLICK_TAGS } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v1'
+export const RUNTIME_VERSION = 'v2'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -35,7 +35,7 @@ html{background:var(--kt-page-bg,transparent)}
 body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box-sizing:border-box}
 .kt-panel{position:relative;overflow:hidden;opacity:0;cursor:pointer}
 .kt-stage{position:absolute;left:0;top:0;transform-origin:0 0}
-.kt-band{width:100%;max-width:1280px;margin:0 auto;height:250px;z-index:10}
+.kt-band{width:100%;max-width:var(--kt-content-w,1280px);margin:0 auto;height:250px;z-index:10}
 .kt-top-ipad{display:none}
 @media only screen and (max-width:1024px){.kt-top-desktop{display:none}.kt-top-ipad{display:block}}
 .kt-side{position:fixed;top:0;height:100%;width:var(--kt-side-w,0px);z-index:40}
@@ -48,34 +48,48 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 
 // Layout: the publisher's content is 1280 wide and centred; each side panel takes the
 // space beside it (hidden below 150px, at most 600px, hugging the content when wider).
-// Every panel's stage is its design scaled to the panel's width; a side stage is also
-// stretched to the panel's height, so layers anchored to its middle or bottom follow it.
+// Widths come from the page's client width, which leaves out a classic scrollbar, so the
+// side panels and the top/bottom bands meet edge to edge (innerWidth counts the
+// scrollbar, which used to squeeze the bands and open a gap around their artwork).
+// Every stage is its design scaled into its panel:
+//  - bands, and side panels in "pin" mode, are scaled to the panel's width and their
+//    stage stretched to the panel's height, so layers pinned to the middle, bottom or
+//    full height follow it (a band narrower than its design gets taller in design px);
+//  - side panels in "height" mode scale the whole design to the screen height, kept
+//    against the page's edge (a wider panel shows the page background on its outer
+//    side; a narrower one crops the design's outer side).
 export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} — shared by every skinner; see exportSkinner.js */
 (function () {
   var CONTENT_W = 1280, MIN_SIDE = 150, MAX_SIDE = 600;
   function layout() {
     var root = document.documentElement;
-    var vw = window.innerWidth;
+    var vw = root.clientWidth || window.innerWidth;
     var pw = Math.max(0, Math.floor((vw - CONTENT_W) / 2));
     if (pw < MIN_SIDE) pw = 0;
+    var side = Math.min(pw, MAX_SIDE);
     root.style.setProperty('--kt-pad', pw + 'px');
-    root.style.setProperty('--kt-side-w', Math.min(pw, MAX_SIDE) + 'px');
-    root.style.setProperty('--kt-side-margin', Math.max(0, pw - MAX_SIDE) + 'px');
+    root.style.setProperty('--kt-content-w', (pw ? vw - 2 * pw : CONTENT_W) + 'px');
+    root.style.setProperty('--kt-side-w', side + 'px');
+    root.style.setProperty('--kt-side-margin', (pw - side) + 'px');
     document.body.classList.toggle('kt-no-sides', pw === 0);
     var stages = document.querySelectorAll('.kt-stage');
     for (var i = 0; i < stages.length; i++) {
       var st = stages[i], panel = st.parentNode;
       var w = +st.getAttribute('data-w'), h = +st.getAttribute('data-h');
       var pwid = panel.clientWidth, phei = panel.clientHeight;
-      if (!pwid || !w) continue;
-      var s = pwid / w;
-      if (st.getAttribute('data-kind') === 'side') {
+      if (!pwid || !phei || !w || !h) continue;
+      var s, x = 0, y = 0;
+      if (st.getAttribute('data-fit') !== 'height') {
+        s = pwid / w;
         st.style.height = (phei / s) + 'px';
-        st.style.transform = 'scale(' + s + ')';
       } else {
+        s = phei / h;
         st.style.height = h + 'px';
-        st.style.transform = 'translate(0px,' + ((phei - h * s) / 2) + 'px) scale(' + s + ')';
+        var align = st.getAttribute('data-align');
+        x = align === 'right' ? pwid - w * s : align === 'left' ? 0 : (pwid - w * s) / 2;
+        y = (phei - h * s) / 2;
       }
+      st.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
     }
   }
   function clicks() {
@@ -113,35 +127,48 @@ export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} �
 
 const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// One surface's layers as HTML. Side layers get their anchor: each element's inline
-// style from exportBanner always starts "position:absolute;left:Xpx;top:Ypx;" (other
-// attributes, like an image's src/alt, may sit between its id and its style), and only
-// that top is rewritten — to a distance from the bottom, or from the middle, of the
-// stage. A layer whose markup doesn't match is reported rather than silently left
-// pinned to the top.
-export function surfaceHTML(def, surface) {
-  const sorted = [...(surface.elements || [])].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))
+// One surface's layers as HTML, each layer pinned (see resolveAnchor). Each element's
+// inline style from exportBanner always starts
+// "position:absolute;left:Xpx;top:Ypx;width:Wpx;height:Hpx;" (other attributes, like an
+// image's src/alt, may sit between its id and its style); the pin rewrites its top —
+// to a distance from the stage's bottom or middle — or, for 'stretch', its height, to
+// fill the stage less the design's margins. A layer whose markup doesn't match is
+// reported rather than silently left pinned to the top.
+// Side panels in "height" mode scale the whole design with the screen: nothing is pinned.
+export function surfaceHTML(def, surface, fit = 'pin') {
+  const pins = def.kind === 'band' || fit !== 'height'
+  const all = surface.elements || []
+  // A stretched image covers its box rather than distorting.
+  const prepared = pins
+    ? all.map((el) => (el.type === 'image' && resolveAnchor(el, def.h, { w: def.w, elements: all }) === 'stretch' && (el.objectFit || 'fill') === 'fill' ? { ...el, objectFit: 'cover' } : el))
+    : all
+  const sorted = [...prepared].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))
   let html = buildElementsHTML(sorted, surface.groups || [])
-  if (def.kind === 'side') {
-    sorted.forEach((el) => {
-      if (!el.visible) return
-      const anchor = resolveAnchor(el, def.h)
-      if (anchor === 'top') return
-      const re = new RegExp(`(id="${reEscape(el.id)}"[^>]*?style="position:absolute;left:${reEscape(el.x)}px;)top:${reEscape(el.y)}px;`)
-      const pos = anchor === 'bottom'
-        ? `top:auto;bottom:${def.h - (Number(el.y) + Number(el.height))}px;`
-        : ((o) => `top:calc(50% ${o < 0 ? "-" : "+"} ${Math.abs(o)}px);`)(Number(el.y) - def.h / 2)
-      if (!re.test(html)) throw new Error(`Couldn't pin layer ${el.id} on the ${def.label} panel to its ${anchor}.`)
-      html = html.replace(re, (_, head) => head + pos)
-    })
-  }
+  if (!pins) return html
+  sorted.forEach((el) => {
+    if (!el.visible) return
+    const anchor = resolveAnchor(el, def.h, { w: def.w, elements: all })
+    if (anchor === 'top') return
+    const y = Number(el.y) || 0, h = Number(el.height) || 0
+    const below = def.h - (y + h)
+    const head = `(id="${reEscape(el.id)}"[^>]*?style="position:absolute;left:${reEscape(el.x)}px;)`
+    let re, pos
+    if (anchor === 'stretch') {
+      re = new RegExp(`${head}top:${reEscape(el.y)}px;(width:${reEscape(el.width)}px;)height:${reEscape(el.height)}px;`)
+      pos = (_, a, w) => `${a}top:${y}px;${w}height:calc(100% - ${y + below}px);`
+    } else {
+      re = new RegExp(`${head}top:${reEscape(el.y)}px;`)
+      const o = y - def.h / 2
+      const p = anchor === 'bottom' ? `top:auto;bottom:${below}px;` : `top:calc(50% ${o < 0 ? '-' : '+'} ${Math.abs(o)}px);`
+      pos = (_, a) => a + p
+    }
+    if (!re.test(html)) throw new Error(`Couldn't pin layer ${el.id} on the ${def.label} panel to its ${anchor}.`)
+    html = html.replace(re, pos)
+  })
   return html
 }
 
-// The surfaces that make up the skinner, in page order.
-function activeDefs(skinner) {
-  return SKINNER_SURFACES.filter((d) => !d.optional || (d.key === 'bottom' && skinner.hasBottom))
-}
+const activeDefs = activeSurfaceDefs
 
 function buildPage({ skinner, surfaces, bannerName, animDuration, animLoop, preview, cssHref, jsHref }) {
   const defs = activeDefs(skinner)
@@ -151,10 +178,13 @@ function buildPage({ skinner, surfaces, bannerName, animDuration, animLoop, prev
 
   const panels = defs.map((d) => {
     const p = PANEL[d.key]
-    const n = Math.max(1, Math.round(Number(clickTags[d.key]) || 1))
+    const n = Math.max(1, Math.min(MAX_CLICK_TAGS, Math.round(Number(clickTags[d.key]) || 1)))
+    // A side following the screen height is kept against the page: the left panel's
+    // design hugs its right edge, the right panel's its left edge.
+    const fit = d.kind === 'side' ? ` data-fit="${sideFit(skinner)}" data-align="${d.key === 'left' ? 'right' : 'left'}"` : ''
     return `<div class="kt-panel ${p.cls}" id="${p.id}" data-click="${n}">
-  <div class="kt-stage" data-w="${d.w}" data-h="${d.h}" data-kind="${d.kind}" style="width:${d.w}px;height:${d.h}px">
-    ${surfaceHTML(d, surfaces[d.key] || {})}
+  <div class="kt-stage" data-w="${d.w}" data-h="${d.h}" data-kind="${d.kind}"${fit} style="width:${d.w}px;height:${d.h}px">
+    ${surfaceHTML(d, surfaces[d.key] || {}, sideFit(skinner))}
   </div>
 </div>`
   })
@@ -264,8 +294,7 @@ export async function buildSkinnerZipBlob(state, { bannerName } = {}) {
     animDuration: state.animDuration, animLoop: state.animLoop, preview: false, ...runtimeHrefs(skinner),
   })
   const allEls = Object.values(surfacesOut).flatMap((s) => s.elements)
-  const clickTagCount = Math.max(1, ...activeDefs(skinner).map((d) => Math.round(Number(skinner.clickTags?.[d.key]) || 1)),
-    ...allEls.filter((e) => e.visible && e.type === 'clickthrough').map((e) => e.clickIndex || 1))
+  const clickTagCount = skinnerClickTagCount(skinner, surfacesOut)
   zip.file('index.html', html)
   zip.file('manifest.js', buildManifestJS({ canvasWidth: 970, canvasHeight: 250, elements: allEls, customManifest: JSON.stringify({ clickTagCount }) }))
   // Always shipped, so the ZIP works on its own and has the files to upload to the CDN.

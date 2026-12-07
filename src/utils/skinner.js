@@ -25,6 +25,33 @@ export const SKINNER_SURFACES = [
 export const surfaceDef = (key) => SKINNER_SURFACES.find((s) => s.key === key)
 
 export const DEFAULT_CLICK_TAGS = { top: 1, ipad: 1, left: 2, right: 2, bottom: 1 }
+// Flashtalking takes any number of click tags; this only keeps a typo from asking for
+// thousands in the manifest.
+export const MAX_CLICK_TAGS = 99
+const clampTag = (n) => Math.max(1, Math.min(MAX_CLICK_TAGS, Math.round(Number(n) || 1)))
+
+// How the side panels handle the browser's height:
+//  'pin'    — scaled to the panel's width; each layer pinned to its top, middle or bottom
+//  'height' — the whole design scales with the screen height, covering the panel
+export const sideFit = (skinner) => (skinner?.sideFit === 'height' ? 'height' : 'pin')
+
+// The panels that make up the skinner, in page order.
+export const activeSurfaceDefs = (skinner) =>
+  SKINNER_SURFACES.filter((d) => !d.optional || (d.key === 'bottom' && skinner?.hasBottom))
+
+// The manifest's click tag count: the highest tag any panel or clickthrough layer
+// uses, raised to the skinner's own "click tags" setting when that's higher (for tags
+// fired by custom code).
+export function skinnerClickTagCount(skinner, surfaces) {
+  const defs = activeSurfaceDefs(skinner)
+  const used = [
+    ...defs.map((d) => clampTag(skinner.clickTags?.[d.key])),
+    ...defs.flatMap((d) => (surfaces[d.key]?.elements || [])
+      .filter((e) => e.visible && e.type === 'clickthrough')
+      .map((e) => clampTag(e.clickIndex))),
+  ]
+  return Math.max(1, ...used, skinner.clickTagCount ? clampTag(skinner.clickTagCount) : 1)
+}
 
 export function newSkinner() {
   return {
@@ -35,20 +62,42 @@ export function newSkinner() {
     // in the ZIP next to index.html.
     cdnBase: '',
     pageBackground: '',
+    sideFit: 'pin',
     clickTags: { ...DEFAULT_CLICK_TAGS },
+    // Minimum click tag count for the manifest; null = just what the panels use.
+    clickTagCount: null,
     surfaces: Object.fromEntries(SKINNER_SURFACES.map((s) => [s.key, { elements: [], groups: [] }])),
   }
 }
 
-// Where a side-panel layer is pinned. 'auto' picks from where it sits on the design:
-// top third → top, bottom third → bottom, otherwise middle.
-export function resolveAnchor(el, surfaceH) {
+// Where a layer is pinned in its panel. Panels are scaled to their width, so their
+// height in design pixels changes with the browser (side panels are as tall as the
+// window; a top/bottom band gets taller in design terms as it narrows): each layer keeps
+// its distance from the panel's top, middle or bottom, or with 'stretch' spans the
+// panel's height (for backgrounds, so they always fill it). 'auto' picks from where the
+// layer sits on the design: the bottom layer covering the whole design is a background
+// → stretch; otherwise top third → top, bottom third → bottom, else middle.
+export const PIN_OPTIONS = ['auto', 'top', 'middle', 'bottom', 'stretch']
+export function resolveAnchor(el, surfaceH, { w, elements } = {}) {
   const a = el.skinAnchor
-  if (a === 'top' || a === 'middle' || a === 'bottom') return a
-  const center = (Number(el.y) || 0) + (Number(el.height) || 0) / 2
+  if (a === 'top' || a === 'middle' || a === 'bottom' || a === 'stretch') return a
+  const x = Number(el.x) || 0, y = Number(el.y) || 0
+  const eh = Number(el.height) || 0, ew = Number(el.width) || 0
+  if (w && elements && el.type !== 'text' && x <= 0 && y <= 0 && x + ew >= w && y + eh >= surfaceH) {
+    const lowest = elements.filter((e) => e.visible !== false).reduce((m, e) => ((e.zIndex || 0) < (m.zIndex || 0) ? e : m), el)
+    if (lowest.id === el.id) return 'stretch'
+  }
+  const center = y + eh / 2
   if (center < surfaceH / 3) return 'top'
   if (center > (surfaceH * 2) / 3) return 'bottom'
   return 'middle'
+}
+
+// Whether layers on this surface are pinned (everything except side panels set to scale
+// the whole design with the screen height).
+export const surfacePins = (skinner, key) => {
+  const def = surfaceDef(key)
+  return !!def && (def.kind === 'band' || sideFit(skinner) !== 'height')
 }
 
 // All surfaces with the active one's live layers folded in.
@@ -75,6 +124,12 @@ export function enterSkinner() {
     selectedId: null,
   })
   resetHistory()
+}
+
+// Starts a new, empty skinner (from the Template Gallery), replacing what's open.
+export function startSkinner() {
+  useCanvasStore.setState({ skinner: null, elements: [], groups: [], selectedId: null, animDuration: 5, animLoop: 1 })
+  enterSkinner()
 }
 
 // Back to a normal banner, keeping the active surface's layers only.

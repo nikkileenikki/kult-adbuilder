@@ -10,7 +10,7 @@ import VideoAssetsModal from '../modals/VideoAssetsModal.jsx'
 import PreviewModal from '../modals/PreviewModal.jsx'
 import VideoExportModal from '../modals/VideoExportModal.jsx'
 import SkinnerPreviewModal from '../modals/SkinnerPreviewModal.jsx'
-import { enterSkinner, exitSkinner, allSurfaces, surfaceDef } from '../../utils/skinner.js'
+import { exitSkinner, allSurfaces, surfaceDef } from '../../utils/skinner.js'
 import { exportSkinnerZip } from '../../utils/exportSkinner.js'
 
 const PRESET_SIZES = [
@@ -21,9 +21,10 @@ const PRESET_SIZES = [
   { value: '970x250', label: '970×250', w: 970, h: 250 },
   { value: '320x50',  label: '320×50',  w: 320, h: 50 },
   { value: 'custom',  label: 'Custom',  w: null, h: null },
-  // Not a size: switches the editor to the skinner format (panels around the page).
-  { value: 'skinner', label: 'Skinner',  w: null, h: null },
 ]
+// Shown in the size menu only while a skinner is open (it's started from the Template
+// Gallery); picking a size from there leaves the skinner.
+const SKINNER_OPTION = { value: 'skinner', label: 'Skinner', w: null, h: null }
 
 export default function Toolbar() {
   const { elements, groups, canvasWidth, canvasHeight, setCanvasSize, animDuration, animLoop, setAnimDuration, setAnimLoop, animStopPoints, setAnimStopPoints, activeTemplate, skinner } = useCanvasStore()
@@ -98,14 +99,7 @@ export default function Toolbar() {
 
   const onSizeChange = (e) => {
     const val = e.target.value
-    if (val === 'skinner') {
-      if (skinner) return
-      if (elements.length && !confirm('Switch to a skinner? The current layers become its Top panel.')) return
-      enterSkinner()
-      setSizeValue('skinner')
-      requestAnimationFrame(() => fitZoom(1280, 250))
-      return
-    }
+    if (val === 'skinner') return
     if (skinner) {
       const label = surfaceDef(skinner.surface)?.label || 'current'
       if (!confirm(`Leave the skinner format? Only the ${label} panel's layers are kept; the other panels are removed.`)) return
@@ -245,7 +239,7 @@ export default function Toolbar() {
       <div className="flex items-center gap-1.5">
         <select value={sizeValue} onChange={onSizeChange}
           className="bg-gray-800 rounded px-2 py-1 text-sm text-white border border-gray-700 focus:border-blue-500 focus:outline-none">
-          {PRESET_SIZES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          {(skinner ? [SKINNER_OPTION, ...PRESET_SIZES] : PRESET_SIZES).map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
         </select>
         {sizeValue === 'custom' && !skinner && (
           <>

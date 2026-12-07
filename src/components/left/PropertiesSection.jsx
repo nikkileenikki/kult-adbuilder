@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor } from '../../utils/skinner.js'
+import { resolveAnchor, surfacePins, PIN_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -118,12 +118,13 @@ export default function PropertiesSection() {
 
         <AlignPad el={el} save={save} />
 
-        {skinner && (skinner.surface === 'left' || skinner.surface === 'right') && (
-          // Side panels are as tall as the browser, so a layer is pinned to the panel's
-          // top, middle or bottom rather than kept at its exact y (see exportSkinner.js).
+        {skinner && surfacePins(skinner, skinner.surface) && (
+          // A panel's height (in design px) changes with the browser, so a layer is
+          // pinned to its top, middle or bottom, or stretched to its height, rather than
+          // kept at its exact y (see skinner.js resolveAnchor and exportSkinner.js).
           <Field label="Pin to panel">
             <div className="flex gap-1" role="group" aria-label="Pin to panel">
-              {['auto', 'top', 'middle', 'bottom'].map((a) => {
+              {PIN_OPTIONS.map((a) => {
                 const active = (el.skinAnchor || 'auto') === a
                 return (
                   <button
@@ -139,8 +140,7 @@ export default function PropertiesSection() {
               })}
             </div>
             <p className="text-[11px] text-gray-500 mt-1">
-              {(el.skinAnchor || 'auto') === 'auto' ? `Auto: ${resolveAnchor(el, canvasHeight)}, from where it sits. ` : ''}
-              Keeps its distance from the panel's {resolveAnchor(el, canvasHeight)} as the browser height changes.
+              <PinHint el={el} pinned={resolveAnchor(el, canvasHeight, { w: canvasWidth, elements })} />
             </p>
           </Field>
         )}
@@ -211,5 +211,17 @@ export function SelectInput({ value, onChange, children }) {
     >
       {children}
     </select>
+  )
+}
+
+function PinHint({ el, pinned }) {
+  const auto = (el.skinAnchor || 'auto') === 'auto'
+  return (
+    <>
+      {auto ? `Auto: ${pinned}${pinned === 'stretch' ? ' (the full-size bottom layer is the background)' : ', from where it sits'}. ` : ''}
+      {pinned === 'stretch'
+        ? 'Fills the panel\'s height, keeping its top and bottom margins.'
+        : `Keeps its distance from the panel's ${pinned} as the panel's height changes.`}
+    </>
   )
 }
