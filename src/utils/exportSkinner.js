@@ -17,7 +17,7 @@ import {
 } from './exportBanner.js'
 import { resolveAnchor, resolveStretchX, allSurfaces, surfaceFit, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v5'
+export const RUNTIME_VERSION = 'v6'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -59,6 +59,9 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 //  - side panels in "height" mode scale the whole design to the screen height, and the
 //    stage takes the panel's width: layers are kept against the page's edge by the
 //    export (see surfaceHTML), and layers stretched horizontally fill the panel.
+//  - side panels in "crop" mode are never scaled: the stage is the panel, layers keep
+//    to the page's edge (the outer edge is cropped when narrower) and stretched ones
+//    fill it; vertical pins apply as in "pin" mode;
 //  - top/bottom panels in "crop" mode keep their design size (scaled up only to fill a
 //    wider panel), centred, so a narrower panel crops the design's left and right.
 // Panels have no click of their own: clicks come from clickthrough layers.
@@ -84,7 +87,11 @@ export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€
       if (!pwid || !phei || !w || !h) continue;
       var s, x = 0, y = 0;
       var mode = st.getAttribute('data-fit');
-      if (mode === 'crop') {
+      if (mode === 'crop' && st.getAttribute('data-kind') === 'side') {
+        s = 1;
+        st.style.width = pwid + 'px';
+        st.style.height = phei + 'px';
+      } else if (mode === 'crop') {
         s = Math.max(pwid / w, phei / h);
         st.style.height = h + 'px';
         x = (pwid - w * s) / 2;
@@ -132,7 +139,9 @@ const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // A layer whose markup doesn't match is reported rather than silently left in place.
 export function surfaceHTML(def, surface, fit = 'pin') {
   const pins = def.kind === 'band' ? fit !== 'crop' : fit !== 'height'
-  const hugRight = def.key === 'left' && fit === 'height'
+  // A left side panel whose stage isn't its design width keeps layers to its right
+  // edge, the page side.
+  const hugRight = def.key === 'left' && (fit === 'height' || fit === 'crop')
   const all = surface.elements || []
   const ctx = { w: def.w, elements: all }
   const vOf = (el) => (pins ? resolveAnchor(el, def.h, ctx) : 'top')

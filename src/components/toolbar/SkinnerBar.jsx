@@ -3,6 +3,7 @@ import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, bandFit, surfaceDef } from '../../utils/skinner.js'
 import { RUNTIME_JS_FILE, RUNTIME_CSS_FILE, downloadSkinnerRuntime } from '../../utils/exportSkinner.js'
+import ColorInput from '../common/ColorInput.jsx'
 
 // Shown under the toolbar while editing a skinner: one tab per panel (the canvas edits
 // the selected one), plus the skinner's own settings.
@@ -20,11 +21,12 @@ export default function SkinnerBar() {
       value={fitMode}
       onChange={(e) => updateSkinner({ sideFit: e.target.value })}
       aria-label="Side panel height"
-      title="How the side panels handle the browser's height"
+      title="How the side panels fit the space beside the page"
       className="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-gray-200"
     >
-      <option value="pin">Height: pin layers to top / middle / bottom</option>
-      <option value="height">Height: scale the artwork to the screen height</option>
+      <option value="pin">Side: scale to the panel width (pin layers)</option>
+      <option value="crop">Side: fixed size, crop the outer edge (pin layers)</option>
+      <option value="height">Side: scale the artwork to the screen height</option>
     </select>
   )
 
@@ -128,8 +130,7 @@ export default function SkinnerBar() {
           <div>{fitSelect}</div>
           <span className="text-gray-400">Page background</span>
           <div className="flex items-center gap-2">
-            <input
-              type="color"
+            <ColorInput
               value={/^#[0-9a-f]{6}$/i.test(sk.pageBackground || '') ? sk.pageBackground : '#000000'}
               onChange={(e) => updateSkinner({ pageBackground: e.target.value })}
               className="w-7 h-6 bg-transparent border border-gray-700 rounded"

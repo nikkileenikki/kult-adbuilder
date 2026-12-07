@@ -32,11 +32,14 @@ export const surfaceDef = (key) => SKINNER_SURFACES.find((s) => s.key === key)
 const MAX_CLICK_TAGS = 99
 const clampTag = (n) => Math.max(1, Math.min(MAX_CLICK_TAGS, Math.round(Number(n) || 1)))
 
-// How the side panels handle the browser's height:
+// How the side panels handle the space beside the page:
 //  'pin'    — scaled to the panel's width; each layer pinned to its top, middle or bottom
+//  'crop'   — never scaled: kept at design size against the page's edge, the outer edge
+//             cropped when the space is narrower (stretched layers fill a wider one);
+//             layers pinned to the top, middle or bottom
 //  'height' — the whole design scales with the screen height; the stage takes the
 //             panel's width, so layers keep to the page's edge or stretch across it
-export const sideFit = (skinner) => (skinner?.sideFit === 'height' ? 'height' : 'pin')
+export const sideFit = (skinner) => (['height', 'crop'].includes(skinner?.sideFit) ? skinner.sideFit : 'pin')
 // How the top and bottom panels (desktop and iPad) handle the panel's width:
 //  'scale' — scaled to the panel's width; layers pinned to its top, middle or bottom
 //  'crop'  — kept at their design size, centred, cropped left and right when narrower
@@ -129,8 +132,13 @@ export const surfacePins = (skinner, key) => {
   return def.kind === 'band' ? bandFit(skinner) !== 'crop' : sideFit(skinner) !== 'height'
 }
 // Whether the panel's width changes in design px, so "Stretch width" has an effect:
-// only side panels following the screen height.
-export const surfaceWidthVaries = (skinner, key) => surfaceDef(key)?.kind === 'side' && sideFit(skinner) === 'height'
+// only side panels that don't scale to their width (fixed size, or screen height).
+export const surfaceWidthVaries = (skinner, key) => surfaceDef(key)?.kind === 'side' && sideFit(skinner) !== 'pin'
+// Whether the panel shrinks or grows its artwork with the panel's width.
+export const surfaceScalesToWidth = (skinner, key) => {
+  const def = surfaceDef(key)
+  return !!def && (def.kind === 'band' ? bandFit(skinner) === 'scale' : sideFit(skinner) === 'pin')
+}
 
 // All surfaces with the active one's live layers folded in.
 export function allSurfaces(state = useCanvasStore.getState()) {

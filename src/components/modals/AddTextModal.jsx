@@ -3,6 +3,7 @@ import { useCanvasStore } from '../../store/canvasStore.js'
 import { useHistoryStore } from '../../store/historyStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import useEscapeKey from '../../hooks/useEscapeKey.js'
+import ColorInput from '../common/ColorInput.jsx'
 
 export default function AddTextModal() {
   const [text, setText] = useState('')
@@ -34,7 +35,7 @@ export default function AddTextModal() {
           </div>
           <div>
             <label className="text-xs text-gray-400 block mb-1">Color</label>
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)}
+            <ColorInput value={color} onChange={(e) => setColor(e.target.value)}
               className="w-10 h-8 rounded cursor-pointer bg-transparent border border-gray-600" />
           </div>
         </div>

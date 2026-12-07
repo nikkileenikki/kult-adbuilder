@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, resolveStretchX, surfacePins, surfaceWidthVaries, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchor, resolveStretchX, surfacePins, surfaceWidthVaries, surfaceScalesToWidth, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -172,15 +172,24 @@ export default function PropertiesSection() {
                     className={`min-w-0 h-7 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold ${choice === a ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
                   >
                     {a === 'stretch' && <i className="fa-solid fa-arrows-left-right" style={{ fontSize: 11 }} />}
-                    {a[0].toUpperCase() + a.slice(1)}
+                    {STRETCH_X_LABELS[a]}
                   </button>
                 ))}
               </div>
               <p className="text-[11px] text-gray-500 mt-1">
-                {choice === 'auto' ? `Auto: ${on ? 'stretch (the full-size bottom layer is the background)' : 'fixed'}. ` : ''}
-                {on ? 'Fills the panel\'s width, keeping its left and right margins.' : 'Keeps its width.'}
-                {!live && ' Takes effect on side panels set to follow the screen height; this panel\'s width doesn\'t change.'}
+                {choice === 'auto' ? `Auto: ${on ? 'stretch (the full-size bottom layer is the background)' : 'off'}. ` : ''}
+                {on ? 'Fills the panel\'s width, keeping its left and right margins.' : 'Keeps its own width.'}
+                {!live && ' Only side panels with a fixed size or following the screen height change width.'}
               </p>
+              {surfaceScalesToWidth(skinner, skinner.surface) && (
+                // The panel scales its whole design to its width, so layers shrink on a
+                // narrower screen whatever this setting says. Say where that's changed.
+                <p className="text-[11px] text-amber-300/90 mt-1" data-scales-note>
+                  This panel scales its artwork to the panel's width, so it shrinks on narrower screens. To keep its size and
+                  crop instead, choose <b>{skinner.surface === 'left' || skinner.surface === 'right' ? 'Side: fixed size, crop the outer edge' : 'Width: fixed size, crop left and right'}</b> in
+                  the skinner bar above.
+                </p>
+              )}
             </Field>
           )
         })()}
@@ -254,9 +263,10 @@ export function SelectInput({ value, onChange, children }) {
   )
 }
 
+const STRETCH_X_LABELS = { auto: 'Auto', fixed: 'Off', stretch: 'Stretch' }
 const STRETCH_X_TITLES = {
   auto: 'Auto — the background stretches, other layers keep their width',
-  fixed: 'Fixed — keeps its width',
+  fixed: 'Off — keeps its own width',
   stretch: 'Stretch — fills the panel width (backgrounds)',
 }
 const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line', stretch: 'fa-arrows-up-down' }
