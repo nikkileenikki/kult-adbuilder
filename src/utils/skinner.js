@@ -74,8 +74,8 @@ export function newSkinner() {
     version: 1,
     surface: 'top',
     hasBottom: false,
-    // Where skinner.js / skinner.css are served from once uploaded. Empty = the files
-    // in the ZIP next to index.html.
+    // Where the runtime .js / .css are served from once uploaded. Empty = inlined
+    // into index.html.
     cdnBase: '',
     pageBackground: '',
     sideFit: 'pin',
