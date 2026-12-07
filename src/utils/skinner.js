@@ -92,6 +92,18 @@ export function resolveAnchor(el, surfaceH) {
   return 'middle'
 }
 
+// Horizontal pin for a fixed-width layer (el.skinAnchorX): which edge of the panel it
+// keeps its on-screen distance from, so a narrower panel crops it from the other side —
+// 'left', 'center' or 'right'. 'auto': centred on a top/bottom panel, and kept to the
+// page's edge on a side panel (right on the left panel, left on the right panel).
+export const PIN_X_OPTIONS = ['auto', 'left', 'center', 'right']
+export function resolveAnchorX(el, def) {
+  const a = el.skinAnchorX
+  if (a === 'left' || a === 'center' || a === 'right') return a
+  if (def?.kind === 'band') return 'center'
+  return def?.key === 'left' ? 'right' : 'left'
+}
+
 // Width (el.skinStretchX) and Height (el.skinHeight), each:
 //  'responsive' — scales with the panel (its width)
 //  'fixed'      — keeps its design size on screen, never scaled: horizontally centred
