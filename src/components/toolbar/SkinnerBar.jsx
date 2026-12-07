@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
-import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, bandFit, COPY_SOURCES, surfaceDef } from '../../utils/skinner.js'
+import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, bandFit, surfaceDef } from '../../utils/skinner.js'
 import { RUNTIME_JS_FILE, RUNTIME_CSS_FILE, downloadSkinnerRuntime } from '../../utils/exportSkinner.js'
 
 // Shown under the toolbar while editing a skinner: one tab per panel (the canvas edits
@@ -90,17 +90,21 @@ export default function SkinnerBar() {
           <input type="checkbox" checked={!!sk.hasBottom} onChange={(e) => toggleBottom(e.target.checked)} className="w-3.5 h-3.5" />
           Bottom panels
         </label>
-        {(COPY_SOURCES[sk.surface] || []).filter((k) => tabs.some((t) => t.key === k)).map((k) => (
-          <button
-            key={k}
-            onClick={() => copyFrom(k)}
-            className="ml-1 px-2 py-1 rounded bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700"
-            title={`Replace this panel with a copy of the ${surfaceDef(k).label} panel, to start from the same design`}
-          >
-            <i className="fa-solid fa-copy mr-1" style={{ fontSize: 10 }} />
-            Copy from {surfaceDef(k).label}
-          </button>
-        ))}
+        {/* Any panel can start from a copy of any other panel in the skinner. */}
+        <select
+          value=""
+          onChange={(e) => { const k = e.target.value; e.target.value = ''; if (k) copyFrom(k) }}
+          aria-label="Copy from panel"
+          title="Replace this panel with a copy of another panel, to start from the same design"
+          className="ml-1 bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-gray-200"
+        >
+          <option value="">Copy from…</option>
+          {tabs.filter((t) => t.key !== sk.surface).map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.label} ({surfaces[t.key]?.elements?.length || 0} layer{(surfaces[t.key]?.elements?.length || 0) === 1 ? '' : 's'})
+            </option>
+          ))}
+        </select>
         {(sk.surface === 'left' || sk.surface === 'right') ? <span className="ml-1">{fitSelect}</span> : <span className="ml-1">{bandSelect}</span>}
         <button
           onClick={() => setShowSettings((v) => !v)}

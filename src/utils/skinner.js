@@ -25,13 +25,6 @@ export const SKINNER_SURFACES = [
 ]
 // An iPad panel and the desktop panel it stands in for.
 export const IPAD_OF = { top: 'ipad', bottom: 'bottomIpad' }
-// "Copy from" choices per panel: the other side, the matching top/bottom, the desktop
-// version of an iPad panel. Only panels that are part of the skinner are offered.
-export const COPY_SOURCES = {
-  top: ['bottom'], ipad: ['top', 'bottomIpad'],
-  left: ['right'], right: ['left'],
-  bottom: ['top'], bottomIpad: ['ipad', 'bottom'],
-}
 export const surfaceDef = (key) => SKINNER_SURFACES.find((s) => s.key === key)
 
 // Flashtalking takes any number of click tags; this only keeps a typo from asking for

@@ -12,7 +12,13 @@ const VIEWPORTS = [
   { w: 1680, h: 1050, label: '1680×1050' },
   { w: 1920, h: 1080, label: 'Desktop 1920×1080' },
   { w: 2560, h: 1440, label: 'Large 2560×1440' },
-  { w: 1024, h: 768, label: 'iPad 1024×768' },
+  // iPads: at 1024px and under the iPad panels take over (narrower than their design
+  // in portrait, so that's where "crop left and right" shows); wider iPads in landscape
+  // get the desktop panels.
+  { w: 1180, h: 820, label: 'iPad Air landscape 1180×820' },
+  { w: 1024, h: 768, label: 'iPad landscape 1024×768' },
+  { w: 820, h: 1180, label: 'iPad Air portrait 820×1180' },
+  { w: 768, h: 1024, label: 'iPad portrait 768×1024' },
 ]
 
 export default function SkinnerPreviewModal({ onClose, bannerName }) {
