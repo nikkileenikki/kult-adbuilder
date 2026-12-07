@@ -123,18 +123,25 @@ export default function PropertiesSection() {
           // pinned to its top, middle or bottom, or stretched to its height, rather than
           // kept at its exact y (see skinner.js resolveAnchor and exportSkinner.js).
           <Field label="Pin to panel">
-            <div className="flex gap-1" role="group" aria-label="Pin to panel">
+            {/* Five labelled buttons overflowed the 224px panel; icons in an even grid
+                fit, with the name in the tooltip and in the hint below. */}
+            <div className="grid grid-cols-5 gap-1" role="group" aria-label="Pin to panel">
               {PIN_OPTIONS.map((a) => {
                 const active = (el.skinAnchor || 'auto') === a
+                const name = a[0].toUpperCase() + a.slice(1)
                 return (
                   <button
                     key={a}
                     type="button"
                     aria-pressed={active}
+                    aria-label={name}
+                    title={PIN_TITLES[a]}
                     onClick={() => save({ skinAnchor: a })}
-                    className={`flex-1 px-1.5 py-1 rounded text-xs border capitalize ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
+                    className={`min-w-0 h-7 flex items-center justify-center rounded border ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
                   >
-                    {a}
+                    {a === 'auto'
+                      ? <span className="text-[10px] font-semibold">Auto</span>
+                      : <i className={`fa-solid ${PIN_ICONS[a]}`} style={{ fontSize: 12 }} />}
                   </button>
                 )
               })}
@@ -214,10 +221,20 @@ export function SelectInput({ value, onChange, children }) {
   )
 }
 
+const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line', stretch: 'fa-arrows-up-down' }
+const PIN_TITLES = {
+  auto: 'Auto — picked from where the layer sits',
+  top: 'Top — keeps its distance from the panel top',
+  middle: 'Middle — stays centred on the panel',
+  bottom: 'Bottom — keeps its distance from the panel bottom',
+  stretch: 'Stretch — fills the panel height (backgrounds)',
+}
+
 function PinHint({ el, pinned }) {
   const auto = (el.skinAnchor || 'auto') === 'auto'
   return (
     <>
+      {!auto ? `${pinned[0].toUpperCase() + pinned.slice(1)}. ` : ''}
       {auto ? `Auto: ${pinned}${pinned === 'stretch' ? ' (the full-size bottom layer is the background)' : ', from where it sits'}. ` : ''}
       {pinned === 'stretch'
         ? 'Fills the panel\'s height, keeping its top and bottom margins.'

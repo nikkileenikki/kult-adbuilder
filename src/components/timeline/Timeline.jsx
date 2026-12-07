@@ -401,7 +401,6 @@ export default function Timeline() {
             className="flex items-center gap-1.5 text-purple-400 hover:text-purple-300 text-xs font-semibold">
             <i className="fa-solid fa-film" style={{ fontSize: 13 }} />
             <span>Animation Timeline</span>
-            <i className="fa-solid fa-chevron-up" style={{ fontSize: 10 }} />
           </button>
           <div className="flex-1 h-1.5 bg-gray-700 rounded-full overflow-hidden mx-2 cursor-col-resize relative" onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect()
@@ -422,6 +421,10 @@ export default function Timeline() {
               ? <><i className="fa-solid fa-stop" style={{ fontSize: 10 }} /> Stop</>
               : <><i className="fa-solid fa-play" style={{ fontSize: 10 }} /> Play</>}
           </button>
+          <button onClick={() => setCollapsed(false)} title="Expand timeline" aria-label="Expand timeline"
+            className="w-7 h-7 flex items-center justify-center rounded bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-white">
+            <i className="fa-solid fa-chevron-up" style={{ fontSize: 11 }} />
+          </button>
         </div>
       ) : (
         <div className="p-3">
@@ -429,10 +432,6 @@ export default function Timeline() {
             <h3 className="text-base font-semibold flex items-center gap-2 text-white">
               <i className="fa-solid fa-film text-purple-400" style={{ fontSize: 15 }} />
               Animation Timeline
-              <button onClick={() => setCollapsed(true)} title="Collapse timeline"
-                className="text-gray-400 hover:text-gray-200 ml-1">
-                <i className="fa-solid fa-chevron-down" style={{ fontSize: 11 }} />
-              </button>
             </h3>
             <div className="flex items-center gap-2">
               {/* Timeline zoom */}
@@ -477,6 +476,10 @@ export default function Timeline() {
                 className={`flex items-center gap-1 text-white px-3 py-1 rounded text-sm ${playing ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'}`}
               >
                 {playing ? <><i className="fa-solid fa-stop" style={{ fontSize: 11 }} /> Stop</> : <><i className="fa-solid fa-play" style={{ fontSize: 11 }} /> Play</>}
+              </button>
+              <button onClick={() => setCollapsed(true)} title="Collapse timeline" aria-label="Collapse timeline"
+                className="w-7 h-7 flex items-center justify-center rounded bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-white">
+                <i className="fa-solid fa-chevron-down" style={{ fontSize: 11 }} />
               </button>
             </div>
           </div>
