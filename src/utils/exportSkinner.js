@@ -15,9 +15,9 @@ import {
   buildElementsHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
-import { resolveAnchor, resolveStretchX, allSurfaces, sideFit, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
+import { resolveAnchor, resolveStretchX, allSurfaces, surfaceFit, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v4'
+export const RUNTIME_VERSION = 'v5'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -59,6 +59,8 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 //  - side panels in "height" mode scale the whole design to the screen height, and the
 //    stage takes the panel's width: layers are kept against the page's edge by the
 //    export (see surfaceHTML), and layers stretched horizontally fill the panel.
+//  - top/bottom panels in "crop" mode keep their design size (scaled up only to fill a
+//    wider panel), centred, so a narrower panel crops the design's left and right.
 // Panels have no click of their own: clicks come from clickthrough layers.
 export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€” shared by every skinner; see exportSkinner.js */
 (function () {
@@ -81,7 +83,13 @@ export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€
       var pwid = panel.clientWidth, phei = panel.clientHeight;
       if (!pwid || !phei || !w || !h) continue;
       var s, x = 0, y = 0;
-      if (st.getAttribute('data-fit') !== 'height') {
+      var mode = st.getAttribute('data-fit');
+      if (mode === 'crop') {
+        s = Math.max(pwid / w, phei / h);
+        st.style.height = h + 'px';
+        x = (pwid - w * s) / 2;
+        y = (phei - h * s) / 2;
+      } else if (mode !== 'height') {
         s = pwid / w;
         st.style.height = (phei / s) + 'px';
       } else {
@@ -123,8 +131,8 @@ const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // image's src/alt, may sit between its id and its style); that geometry is rewritten.
 // A layer whose markup doesn't match is reported rather than silently left in place.
 export function surfaceHTML(def, surface, fit = 'pin') {
-  const pins = def.kind === 'band' || fit !== 'height'
-  const hugRight = def.key === 'left' && !pins
+  const pins = def.kind === 'band' ? fit !== 'crop' : fit !== 'height'
+  const hugRight = def.key === 'left' && fit === 'height'
   const all = surface.elements || []
   const ctx = { w: def.w, elements: all }
   const vOf = (el) => (pins ? resolveAnchor(el, def.h, ctx) : 'top')
@@ -179,10 +187,10 @@ function buildPage({ skinner, surfaces, bannerName, animDuration, animLoop, prev
 
   const panels = defs.map((d) => {
     const p = PANEL[d.key]
-    const fit = d.kind === 'side' ? ` data-fit="${sideFit(skinner)}"` : ''
+    const fit = ` data-fit="${surfaceFit(skinner, d)}"`
     return `<div class="kt-panel ${panelClass(d.key, defs)}" id="${p.id}">
   <div class="kt-stage" data-w="${d.w}" data-h="${d.h}" data-kind="${d.kind}"${fit} style="width:${d.w}px;height:${d.h}px">
-    ${surfaceHTML(d, surfaces[d.key] || {}, sideFit(skinner))}
+    ${surfaceHTML(d, surfaces[d.key] || {}, surfaceFit(skinner, d))}
   </div>
 </div>`
   })
