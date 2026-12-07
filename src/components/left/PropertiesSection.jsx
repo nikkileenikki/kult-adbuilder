@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, resolveStretchX, surfacePins, surfaceWidthVaries, surfaceScalesToWidth, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchor, resolveStretchX, surfacePins, surfaceWidthVaries, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -153,16 +153,19 @@ export default function PropertiesSection() {
         )}
 
         {skinner && (() => {
-          // Horizontal stretch: fills the panel's width, keeping the left/right margins.
-          // Only side panels following the screen height change width (the rest scale
-          // to it), so elsewhere it is set ahead of time and the hint says so.
+          // Width: responsive (scales with the panel), fixed (keeps its design size,
+          // cropped by a narrower panel) or stretched across the panel. Stretch only
+          // does something where the panel's width varies in design px (side panels
+          // following the screen height), so it is offered there, or when already set.
           const choice = el.skinStretchX || 'auto'
           const on = resolveStretchX(el, canvasHeight, { w: canvasWidth, elements })
           const live = surfaceWidthVaries(skinner, skinner.surface)
+          const opts = STRETCH_X_OPTIONS.filter((a) => a !== 'stretch' || live || choice === 'stretch')
+          const side = skinner.surface === 'left' || skinner.surface === 'right'
           return (
-            <Field label="Stretch width">
-              <div className="grid grid-cols-3 gap-1" role="group" aria-label="Stretch width">
-                {STRETCH_X_OPTIONS.map((a) => (
+            <Field label="Width">
+              <div className={`grid gap-1 ${opts.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Width">
+                {opts.map((a) => (
                   <button
                     key={a}
                     type="button"
@@ -177,19 +180,13 @@ export default function PropertiesSection() {
                 ))}
               </div>
               <p className="text-[11px] text-gray-500 mt-1">
-                {choice === 'auto' ? `Auto: ${on ? 'stretch (the full-size bottom layer is the background)' : 'off'}. ` : ''}
-                {on ? 'Fills the panel\'s width, keeping its left and right margins.' : 'Keeps its own width.'}
-                {!live && ' Only side panels with a fixed size or following the screen height change width.'}
+                {choice === 'fixed'
+                  ? `Keeps its design size on every screen; ${side ? 'kept to the page\'s edge, the outer edge is cropped' : 'kept centred, cropped left and right'} when the panel is narrower.`
+                  : choice === 'stretch'
+                    ? 'Fills the panel\'s width, keeping its left and right margins.'
+                    : `Scales with the panel${on && live ? ', and stretches to fill its width (the full-size bottom layer is the background)' : ''}.`}
+                {choice === 'stretch' && !live && ' Only side panels following the screen height change width.'}
               </p>
-              {surfaceScalesToWidth(skinner, skinner.surface) && (
-                // The panel scales its whole design to its width, so layers shrink on a
-                // narrower screen whatever this setting says. Say where that's changed.
-                <p className="text-[11px] text-amber-300/90 mt-1" data-scales-note>
-                  This panel scales its artwork to the panel's width, so it shrinks on narrower screens. To keep its size and
-                  crop instead, choose <b>{skinner.surface === 'left' || skinner.surface === 'right' ? 'Side: fixed size, crop the outer edge' : 'Width: fixed size, crop left and right'}</b> in
-                  the skinner bar above.
-                </p>
-              )}
             </Field>
           )
         })()}
@@ -263,10 +260,10 @@ export function SelectInput({ value, onChange, children }) {
   )
 }
 
-const STRETCH_X_LABELS = { auto: 'Auto', fixed: 'Off', stretch: 'Stretch' }
+const STRETCH_X_LABELS = { auto: 'Responsive', fixed: 'Fixed', stretch: 'Stretch' }
 const STRETCH_X_TITLES = {
-  auto: 'Auto — the background stretches, other layers keep their width',
-  fixed: 'Off — keeps its own width',
+  auto: 'Responsive — scales with the panel',
+  fixed: 'Fixed — keeps its design size; cropped instead of shrinking on narrower screens',
   stretch: 'Stretch — fills the panel width (backgrounds)',
 }
 const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line', stretch: 'fa-arrows-up-down' }
