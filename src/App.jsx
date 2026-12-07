@@ -12,6 +12,7 @@ import AddVideoModal from './components/modals/AddVideoModal.jsx'
 import AnimationModal from './components/modals/AnimationModal.jsx'
 import TemplateGallery from './components/modals/TemplateGallery.jsx'
 import TemplateBuilderBar from './components/toolbar/TemplateBuilderBar.jsx'
+import TranscodeNotices from './components/TranscodeNotices.jsx'
 
 export default function App({ onOpenSettings }) {
   const { activeModal, templateBuilder } = useUiStore()
@@ -76,6 +77,8 @@ export default function App({ onOpenSettings }) {
       {activeModal === 'addVideo' && <AddVideoModal />}
       {activeModal === 'animation' && <AnimationModal />}
       {activeModal === 'templates' && <TemplateGallery />}
+      {/* Flashtalking transcode progress / finished notices */}
+      <TranscodeNotices />
     </div>
   )
 }
