@@ -10,7 +10,7 @@ import VideoAssetsModal from '../modals/VideoAssetsModal.jsx'
 import PreviewModal from '../modals/PreviewModal.jsx'
 import VideoExportModal from '../modals/VideoExportModal.jsx'
 import SkinnerPreviewModal from '../modals/SkinnerPreviewModal.jsx'
-import { exitSkinner, allSurfaces, surfaceDef } from '../../utils/skinner.js'
+import { exitSkinner, allSurfaces, surfaceDef, normalizeSkinner } from '../../utils/skinner.js'
 import { exportSkinnerZip } from '../../utils/exportSkinner.js'
 
 const PRESET_SIZES = [
@@ -176,7 +176,7 @@ export default function Toolbar() {
         const def = surfaceDef(data.skinner.surface) || surfaceDef('top')
         const surf = data.skinner.surfaces[def.key] || { elements: [], groups: [] }
         useCanvasStore.setState({
-          skinner: { ...data.skinner, surface: def.key },
+          skinner: normalizeSkinner({ ...data.skinner, surface: def.key }),
           elements: surf.elements || [], groups: surf.groups || [], selectedId: null,
           canvasWidth: def.w, canvasHeight: def.h, activeTemplate: null, animStopPoints: [],
         })

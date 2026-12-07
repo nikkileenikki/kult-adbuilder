@@ -21,10 +21,20 @@ export const SKINNER_SURFACES = [
   { key: 'left', label: 'Left', w: 320, h: 1080, kind: 'side', hint: 'Left side panel — designed at its 1920×1080-screen size, scales with the space beside the page' },
   { key: 'right', label: 'Right', w: 320, h: 1080, kind: 'side', hint: 'Right side panel — designed at its 1920×1080-screen size, scales with the space beside the page' },
   { key: 'bottom', label: 'Bottom', w: 1280, h: 250, kind: 'band', optional: true, hint: 'Bottom banner at the end of the page — optional' },
+  { key: 'bottomIpad', label: 'Bottom (iPad)', w: 1024, h: 250, kind: 'band', optional: true, hint: 'Replaces the bottom banner on screens 1024px wide or less (left empty, the desktop bottom is used)' },
 ]
+// An iPad panel and the desktop panel it stands in for.
+export const IPAD_OF = { top: 'ipad', bottom: 'bottomIpad' }
+// "Copy from" choices per panel: the other side, the matching top/bottom, the desktop
+// version of an iPad panel. Only panels that are part of the skinner are offered.
+export const COPY_SOURCES = {
+  top: ['bottom'], ipad: ['top', 'bottomIpad'],
+  left: ['right'], right: ['left'],
+  bottom: ['top'], bottomIpad: ['ipad', 'bottom'],
+}
 export const surfaceDef = (key) => SKINNER_SURFACES.find((s) => s.key === key)
 
-export const DEFAULT_CLICK_TAGS = { top: 1, ipad: 1, left: 2, right: 2, bottom: 1 }
+export const DEFAULT_CLICK_TAGS = { top: 1, ipad: 1, left: 2, right: 2, bottom: 1, bottomIpad: 1 }
 // Flashtalking takes any number of click tags; this only keeps a typo from asking for
 // thousands in the manifest.
 export const MAX_CLICK_TAGS = 99
@@ -37,7 +47,7 @@ export const sideFit = (skinner) => (skinner?.sideFit === 'height' ? 'height' : 
 
 // The panels that make up the skinner, in page order.
 export const activeSurfaceDefs = (skinner) =>
-  SKINNER_SURFACES.filter((d) => !d.optional || (d.key === 'bottom' && skinner?.hasBottom))
+  SKINNER_SURFACES.filter((d) => !d.optional || !!skinner?.hasBottom)
 
 // The manifest's click tag count: the highest tag any panel or clickthrough layer
 // uses, raised to the skinner's own "click tags" setting when that's higher (for tags
@@ -51,6 +61,13 @@ export function skinnerClickTagCount(skinner, surfaces) {
       .map((e) => clampTag(e.clickIndex))),
   ]
   return Math.max(1, ...used, skinner.clickTagCount ? clampTag(skinner.clickTagCount) : 1)
+}
+
+// Fixes up a skinner saved before a panel existed (e.g. Bottom (iPad)).
+export function normalizeSkinner(sk) {
+  const surfaces = { ...(sk.surfaces || {}) }
+  for (const d of SKINNER_SURFACES) if (!surfaces[d.key]) surfaces[d.key] = { elements: [], groups: [] }
+  return { ...sk, clickTags: { ...DEFAULT_CLICK_TAGS, ...(sk.clickTags || {}) }, surfaces }
 }
 
 export function newSkinner() {
