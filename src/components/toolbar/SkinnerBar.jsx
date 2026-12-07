@@ -14,7 +14,6 @@ export default function SkinnerBar() {
   if (!sk) return null
   const surfaces = allSurfaces(state)
   const tabs = SKINNER_SURFACES.filter((d) => !d.optional || sk.hasBottom)
-  const current = SKINNER_SURFACES.find((d) => d.key === sk.surface)
   const fitMode = sideFit(sk)
   const fitSelect = (
     <select
@@ -103,7 +102,6 @@ export default function SkinnerBar() {
           </button>
         ))}
         {(sk.surface === 'left' || sk.surface === 'right') ? <span className="ml-1">{fitSelect}</span> : <span className="ml-1">{bandSelect}</span>}
-        <span className="text-gray-500 ml-1 truncate">{current?.w}×{current?.h} · {current?.hint}</span>
         <button
           onClick={() => setShowSettings((v) => !v)}
           aria-expanded={showSettings}

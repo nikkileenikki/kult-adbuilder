@@ -115,6 +115,15 @@ export default function Canvas() {
           </div>
           )}
         </div>
+        {/* Canvas size, just under the banner (outside the scaled box, so it reads the
+            same at any zoom). */}
+        <div
+          data-canvas-size
+          className="absolute left-0 right-0 text-center text-xs text-gray-400 tabular-nums pointer-events-none select-none whitespace-nowrap"
+          style={{ top: canvasHeight * scale + 8 }}
+        >
+          {canvasWidth} × {canvasHeight}
+        </div>
         </div>
       </div>
     </div>
