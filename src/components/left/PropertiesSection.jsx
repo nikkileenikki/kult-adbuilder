@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, surfaceDef, PIN_OPTIONS, PIN_X_OPTIONS, SIZE_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchorX, resolveWidth, resolveHeight, surfaceDef, PIN_OPTIONS, PIN_X_OPTIONS, SIZE_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -123,7 +123,6 @@ export default function PropertiesSection() {
           // top, middle or bottom, and is responsive, fixed or stretched in each
           // direction (see skinner.js resolveAnchor / resolveWidth / resolveHeight).
           const pin = PIN_OPTIONS.includes(el.skinAnchor) ? el.skinAnchor : 'auto'
-          const pinned = resolveAnchor(el, canvasHeight)
           const wm = resolveWidth(el)
           const hm = resolveHeight(el, canvasHeight, { w: canvasWidth, elements })
           const btn = (active) => `min-w-0 h-7 px-0.5 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold tracking-tight overflow-hidden ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`
@@ -140,8 +139,8 @@ export default function PropertiesSection() {
           )
           return (
             <>
-              <Field label="Pin to panel">
-                <div className="grid grid-cols-4 gap-1" role="group" aria-label="Pin to panel">
+              <Field label="Pin vertically">
+                <div className="grid grid-cols-4 gap-1" role="group" aria-label="Pin vertically">
                   {PIN_OPTIONS.map((a) => {
                     const name = a[0].toUpperCase() + a.slice(1)
                     return (
@@ -151,12 +150,7 @@ export default function PropertiesSection() {
                     )
                   })}
                 </div>
-                <p className="text-[11px] text-gray-500 mt-1">
-                  {pin === 'auto' ? `Auto: ${pinned}, from where it sits. ` : ''}
-                  {hm === 'stretch' ? 'Not used while Height is Stretch.' : `Keeps its distance from the panel's ${pinned}.`}
-                </p>
               </Field>
-              {sizeRow('Width', 'skinStretchX', wm)}
               {wm === 'fixed' && (
                 // A fixed-width layer keeps its distance from one side of the panel and
                 // is cropped from the other(s) when the panel is narrower.
@@ -173,6 +167,7 @@ export default function PropertiesSection() {
                   </div>
                 </Field>
               )}
+              {sizeRow('Width', 'skinStretchX', wm)}
               {sizeRow('Height', 'skinHeight', hm)}
               <p className="text-[11px] text-gray-500 -mt-1" data-size-hint>
                 {SIZE_HINT(wm, hm, resolveAnchorX(el, surfaceDef(skinner.surface)), !el.skinHeight && hm === 'stretch' && el.skinAnchor !== 'stretch')}
