@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, resolveStretchX, surfacePins, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchor, resolveStretchX, surfacePins, surfaceWidthVaries, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -158,7 +158,7 @@ export default function PropertiesSection() {
           // to it), so elsewhere it is set ahead of time and the hint says so.
           const choice = el.skinStretchX || 'auto'
           const on = resolveStretchX(el, canvasHeight, { w: canvasWidth, elements })
-          const live = !surfacePins(skinner, skinner.surface)
+          const live = surfaceWidthVaries(skinner, skinner.surface)
           return (
             <Field label="Stretch width">
               <div className="grid grid-cols-3 gap-1" role="group" aria-label="Stretch width">
@@ -179,7 +179,7 @@ export default function PropertiesSection() {
               <p className="text-[11px] text-gray-500 mt-1">
                 {choice === 'auto' ? `Auto: ${on ? 'stretch (the full-size bottom layer is the background)' : 'fixed'}. ` : ''}
                 {on ? 'Fills the panel\'s width, keeping its left and right margins.' : 'Keeps its width.'}
-                {!live && ' Takes effect on side panels set to follow the screen height; this panel scales to its width.'}
+                {!live && ' Takes effect on side panels set to follow the screen height; this panel\'s width doesn\'t change.'}
               </p>
             </Field>
           )
