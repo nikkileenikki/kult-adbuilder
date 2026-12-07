@@ -47,3 +47,6 @@ decisions the user would want a say in.
   layout runtime (`kult-skinner-<version>.js/.css`) is shipped in every ZIP and is
   meant to be hosted on the CDN; **bump `RUNTIME_VERSION` whenever the runtime
   changes**, so live ads pinned to an older file are never altered under them.
+  **Never load the runtime from a CDN unless the user has entered a Runtime CDN URL**
+  (`skinner.cdnBase`): with no URL it is inlined into index.html. With a URL, keep the
+  fallback to the copy shipped in the ZIP.
