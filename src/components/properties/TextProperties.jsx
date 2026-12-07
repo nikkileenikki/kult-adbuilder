@@ -1,6 +1,7 @@
 import React from 'react'
 import { Field, NumInput, SelectInput } from '../left/PropertiesSection.jsx'
 import CustomColorButton from '../common/CustomColorButton.jsx'
+import ColorInput from '../common/ColorInput.jsx'
 
 const FONTS = ['Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'Courier New', 'Verdana', 'Impact', 'Comic Sans MS', 'Trebuchet MS', 'Arial Black']
 const COLORS = ['#FFFFFF', '#000000', '#6B7280', '#EF4444', '#3B82F6', '#10B981', '#F59E0B']
@@ -119,8 +120,7 @@ function ShadowInputs({ prefix, el, save, spread }) {
         )
       })}
       <div>
-        <input
-          type="color"
+        <ColorInput
           value={el[`${prefix}Color`] || (spread ? '#ffffff' : '#000000')}
           onChange={(e) => save({ [`${prefix}Color`]: e.target.value })}
           className="w-full h-7 bg-gray-800 rounded"

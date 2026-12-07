@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useAuthStore } from '../../store/authStore.js'
 import { useUiStore } from '../../store/uiStore.js'
+import ColorInput from '../common/ColorInput.jsx'
 
 const BLANK = {
   name: '', primaryColor: '', secondaryColor: '', accentColor: '', textColor: '', fontFamily: '', tone: '', notes: '',
@@ -10,8 +11,7 @@ function ColorField({ label, value, onChange, disabled }) {
   return (
     <label className="flex items-center gap-2">
       <span className="text-xs text-gray-400 w-20 shrink-0">{label}</span>
-      <input
-        type="color"
+      <ColorInput
         value={value || '#000000'}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}

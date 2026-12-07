@@ -2,6 +2,7 @@ import React from 'react'
 import { Field, TextInput, SelectInput, NumInput } from '../left/PropertiesSection.jsx'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { layerLabel } from '../../utils/layerLabel.js'
+import ColorInput from '../common/ColorInput.jsx'
 
 let nextActionId = Date.now()
 
@@ -66,8 +67,7 @@ export default function InvisibleProperties({ el, update, save, elements = [] })
             </Field>
             {el.hoverBgId && (
               <Field label="Background color on hover">
-                <input
-                  type="color"
+                <ColorInput
                   value={el.hoverBgColor || '#ffffff'}
                   onChange={(e) => save({ hoverBgColor: e.target.value })}
                   className="w-full h-8 bg-gray-800 rounded border border-gray-700 cursor-pointer"
@@ -83,8 +83,7 @@ export default function InvisibleProperties({ el, update, save, elements = [] })
             </Field>
             {el.hoverTextId && (
               <Field label="Text color on hover">
-                <input
-                  type="color"
+                <ColorInput
                   value={el.hoverTextColor || '#000000'}
                   onChange={(e) => save({ hoverTextColor: e.target.value })}
                   className="w-full h-8 bg-gray-800 rounded border border-gray-700 cursor-pointer"
