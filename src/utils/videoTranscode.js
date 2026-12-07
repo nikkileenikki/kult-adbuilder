@@ -86,9 +86,25 @@ export function transcodeDimensions(video, targetHeight, targetWidth) {
   const even = (v) => Math.round(v / 2) * 2
   if (targetWidth && targetHeight) return { width: even(targetWidth), height: even(targetHeight) }
   if (targetHeight && video.width && video.height) {
-    return { width: even((video.width / video.height) * targetHeight), height: targetHeight }
+    return { width: even((video.width / video.height) * targetHeight), height: even(targetHeight) }
   }
   return { width: video.width, height: video.height }
+}
+
+// The size a video is transcoded to unless its settings say otherwise: its own aspect
+// ratio at 480 pixels high (never larger than the source), even numbers.
+export const DEFAULT_TRANSCODE_HEIGHT = 480
+export function defaultTranscodeSize(video) {
+  if (!video?.width || !video?.height) return { width: '', height: '' }
+  const height = Math.min(DEFAULT_TRANSCODE_HEIGHT, video.height)
+  return transcodeDimensions(video, height)
+}
+
+// Largest output Flashtalking is asked for, per side.
+export const MAX_TRANSCODE_SIDE = 7680
+export function validTranscodeSize(width, height) {
+  const ok = (v) => Number.isFinite(Number(v)) && Number(v) >= 2 && Number(v) <= MAX_TRANSCODE_SIDE
+  return ok(width) && ok(height)
 }
 
 // Starts the encode on Flashtalking; resolves to the output name it was given.
