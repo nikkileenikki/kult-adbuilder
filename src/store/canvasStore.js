@@ -91,6 +91,8 @@ export const useCanvasStore = create(persist((set, get) => ({
   animStopPoints: [],
   snapLines: { x: [], y: [] },
   activeTemplate: null,
+  // Skinner format state (see src/utils/skinner.js), or null for a normal banner.
+  skinner: null,
   setActiveTemplate: (tpl) => set({ activeTemplate: tpl }),
   setSnapLines: (lines) => set({ snapLines: lines }),
   clearSnapLines: () => set({ snapLines: { x: [], y: [] } }),
@@ -243,5 +245,6 @@ export const useCanvasStore = create(persist((set, get) => ({
     animLoop: state.animLoop,
     animStopPoints: state.animStopPoints,
     activeTemplate: state.activeTemplate,
+    skinner: state.skinner,
   }),
 }))

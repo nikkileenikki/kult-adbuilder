@@ -42,3 +42,8 @@ decisions the user would want a say in.
   banner pipeline.
 - CSS `text-shadow` has **no spread parameter** (unlike `box-shadow`), and one
   invalid layer invalidates the whole declaration.
+- `src/utils/exportSkinner.js` compiles the skinner format (top / iPad top / left /
+  right / optional bottom panels) on top of exportBanner's exported builders. Its
+  layout runtime (`kult-skinner-<version>.js/.css`) is shipped in every ZIP and is
+  meant to be hosted on the CDN; **bump `RUNTIME_VERSION` whenever the runtime
+  changes**, so live ads pinned to an older file are never altered under them.

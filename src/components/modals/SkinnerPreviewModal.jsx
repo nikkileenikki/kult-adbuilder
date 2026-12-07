@@ -1,0 +1,79 @@
+import React, { useState, useMemo, useRef, useLayoutEffect } from 'react'
+import { useCanvasStore } from '../../store/canvasStore.js'
+import { buildSkinnerPreviewHtml } from '../../utils/exportSkinner.js'
+import useEscapeKey from '../../hooks/useEscapeKey.js'
+
+// A skinner depends on the browser size (side panels shrink, disappear below ~1580px
+// wide, the iPad top takes over at 1024px), so it's previewed at real screen sizes,
+// scaled down to fit, around a stand-in for the publisher's page.
+const VIEWPORTS = [
+  { w: 1366, h: 768, label: 'Laptop 1366×768' },
+  { w: 1440, h: 900, label: 'Laptop 1440×900' },
+  { w: 1680, h: 1050, label: '1680×1050' },
+  { w: 1920, h: 1080, label: 'Desktop 1920×1080' },
+  { w: 2560, h: 1440, label: 'Large 2560×1440' },
+  { w: 1024, h: 768, label: 'iPad 1024×768' },
+]
+
+export default function SkinnerPreviewModal({ onClose, bannerName }) {
+  useEscapeKey(onClose)
+  const state = useCanvasStore()
+  const [vp, setVp] = useState(VIEWPORTS[3])
+  const [nonce, setNonce] = useState(0)
+  const html = useMemo(() => buildSkinnerPreviewHtml(state, { bannerName }), // eslint-disable-line react-hooks/exhaustive-deps
+    [state.skinner, state.elements, state.groups, state.animDuration, state.animLoop, nonce])
+  const boxRef = useRef(null)
+  const [scale, setScale] = useState(0.5)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const fit = () => setScale(Math.min(1, (el.clientWidth - 16) / vp.w, (el.clientHeight - 16) / vp.h))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [vp])
+
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl flex flex-col" style={{ width: '92vw', height: '90vh' }}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700 shrink-0 gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <i className="fa-solid fa-eye text-pink-400" style={{ fontSize: 14 }} />
+            <h2 className="text-sm font-semibold text-white">Skinner preview</h2>
+            <span className="text-xs text-gray-500 truncate">actual export output · {Math.round(scale * 100)}%</span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            {VIEWPORTS.map((v) => (
+              <button
+                key={v.label}
+                onClick={() => setVp(v)}
+                aria-pressed={vp === v}
+                className={`px-2 py-1 rounded text-xs border ${vp === v ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
+              >
+                {v.label}
+              </button>
+            ))}
+            <button onClick={() => setNonce((n) => n + 1)} title="Replay" className="text-gray-400 hover:text-white px-2 py-1 text-xs">
+              <i className="fa-solid fa-rotate-right" style={{ fontSize: 11 }} />
+            </button>
+            <button onClick={onClose} className="text-gray-400 hover:text-white ml-1">
+              <i className="fa-solid fa-xmark" style={{ fontSize: 16 }} />
+            </button>
+          </div>
+        </div>
+        <div ref={boxRef} className="flex-1 overflow-hidden flex items-center justify-center bg-gray-950 min-h-0">
+          <div style={{ width: vp.w * scale, height: vp.h * scale }} className="relative shadow-2xl">
+            <iframe
+              key={`${vp.w}x${vp.h}-${nonce}`}
+              title="Skinner preview"
+              srcDoc={html}
+              sandbox="allow-scripts allow-same-origin"
+              style={{ width: vp.w, height: vp.h, border: 'none', transform: `scale(${scale})`, transformOrigin: '0 0', background: '#fff', position: 'absolute', left: 0, top: 0 }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

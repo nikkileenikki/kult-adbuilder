@@ -3,6 +3,7 @@ import { useAuthStore } from '../../store/authStore.js'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
 import { buildBannerZipBlob } from '../../utils/exportBanner.js'
+import { buildSkinnerZipBlob } from '../../utils/exportSkinner.js'
 import useEscapeKey from '../../hooks/useEscapeKey.js'
 
 function Modal({ children }) {
@@ -17,7 +18,7 @@ function Modal({ children }) {
 
 export default function FlashTalkingModal({ onClose, bannerName, politeLoad, activeTemplate }) {
   const { token } = useAuthStore()
-  const { elements, groups, canvasWidth, canvasHeight, animStopPoints, animDuration, animLoop } = useCanvasStore()
+  const { elements, groups, canvasWidth, canvasHeight, animStopPoints, animDuration, animLoop, skinner } = useCanvasStore()
   const { ftLibrary } = useUiStore()
   useEscapeKey(onClose)
 
@@ -29,7 +30,9 @@ export default function FlashTalkingModal({ onClose, bannerName, politeLoad, act
     setStatus(null)
     try {
       const filename = `${bannerName || 'banner'}.zip`
-      const blob = await buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
+      const blob = skinner
+        ? await buildSkinnerZipBlob(useCanvasStore.getState(), { bannerName })
+        : await buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
       const form = new FormData()
       form.append('file', blob, filename)
       form.append('filename', filename)
@@ -76,7 +79,7 @@ export default function FlashTalkingModal({ onClose, bannerName, politeLoad, act
         <div className="border-t border-gray-700 pt-4">
           <p className="text-xs text-gray-500 mb-3">
             Banner: <span className="text-gray-300">{bannerName || 'banner'}.zip</span>
-            <span className="ml-2 text-gray-500">({canvasWidth}×{canvasHeight})</span>
+            <span className="ml-2 text-gray-500">({skinner ? 'Skinner' : `${canvasWidth}×${canvasHeight}`})</span>
           </p>
           <button
             onClick={handlePublish}

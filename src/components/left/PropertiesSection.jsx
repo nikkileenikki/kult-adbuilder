@@ -8,9 +8,10 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
+import { resolveAnchor } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
-  const { elements, selectedId, updateElement, canvasHeight, canvasWidth } = useCanvasStore()
+  const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
   const { saveState } = useHistoryStore()
   const el = elements.find((e) => e.id === selectedId)
   if (!el) return null
@@ -116,6 +117,33 @@ export default function PropertiesSection() {
         </div>
 
         <AlignPad el={el} save={save} />
+
+        {skinner && (skinner.surface === 'left' || skinner.surface === 'right') && (
+          // Side panels are as tall as the browser, so a layer is pinned to the panel's
+          // top, middle or bottom rather than kept at its exact y (see exportSkinner.js).
+          <Field label="Pin to panel">
+            <div className="flex gap-1" role="group" aria-label="Pin to panel">
+              {['auto', 'top', 'middle', 'bottom'].map((a) => {
+                const active = (el.skinAnchor || 'auto') === a
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => save({ skinAnchor: a })}
+                    className={`flex-1 px-1.5 py-1 rounded text-xs border capitalize ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
+                  >
+                    {a}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-[11px] text-gray-500 mt-1">
+              {(el.skinAnchor || 'auto') === 'auto' ? `Auto: ${resolveAnchor(el, canvasHeight)}, from where it sits. ` : ''}
+              Keeps its distance from the panel's {resolveAnchor(el, canvasHeight)} as the browser height changes.
+            </p>
+          </Field>
+        )}
 
         {el.type === 'text' && <TextProperties el={el} update={update} save={save} />}
         {el.type === 'shape' && <ShapeProperties el={el} update={update} save={save} />}
