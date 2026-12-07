@@ -8,7 +8,7 @@ export default function ClickthroughProperties({ el, update, save }) {
         <TextInput value={el.url || ''} placeholder="https://kult.my" onChange={(v) => save({ url: v })} />
       </Field>
       <Field label={<>Click Index <span className="text-gray-500 text-xs">(myFT.clickTag)</span></>}>
-        <NumInput value={el.clickIndex || 1} min={1} max={10} onChange={(v) => save({ clickIndex: v })} />
+        <NumInput value={el.clickIndex || 1} min={1} max={99} onChange={(v) => save({ clickIndex: v })} />
       </Field>
       <Field label="Target">
         <SelectInput value={el.target || '_blank'} onChange={(v) => save({ target: v })}>

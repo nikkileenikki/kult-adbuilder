@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
-import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces } from '../../utils/skinner.js'
+import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, skinnerClickTagCount, MAX_CLICK_TAGS } from '../../utils/skinner.js'
 import { RUNTIME_JS_FILE, RUNTIME_CSS_FILE, downloadSkinnerRuntime } from '../../utils/exportSkinner.js'
 
 // Shown under the toolbar while editing a skinner: one tab per panel (the canvas edits
@@ -15,6 +15,21 @@ export default function SkinnerBar() {
   const surfaces = allSurfaces(state)
   const tabs = SKINNER_SURFACES.filter((d) => !d.optional || sk.hasBottom)
   const current = SKINNER_SURFACES.find((d) => d.key === sk.surface)
+  const fitMode = sideFit(sk)
+  const autoCount = skinnerClickTagCount({ ...sk, clickTagCount: null }, surfaces)
+  const clamp = (v) => Math.max(1, Math.min(MAX_CLICK_TAGS, Math.round(Number(v) || 1)))
+  const fitSelect = (
+    <select
+      value={fitMode}
+      onChange={(e) => updateSkinner({ sideFit: e.target.value })}
+      aria-label="Side panel height"
+      title="How the side panels handle the browser's height"
+      className="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-gray-200"
+    >
+      <option value="pin">Height: pin layers to top / middle / bottom</option>
+      <option value="height">Height: scale the artwork to the screen height</option>
+    </select>
+  )
 
   const fit = (w, h) => {
     const vp = document.getElementById('canvas-viewport')
@@ -74,6 +89,7 @@ export default function SkinnerBar() {
             Copy from {sk.surface === 'left' ? 'Right' : 'Left'}
           </button>
         )}
+        {(sk.surface === 'left' || sk.surface === 'right') && <span className="ml-1">{fitSelect}</span>}
         <span className="text-gray-500 ml-1 truncate">{current?.w}×{current?.h} · {current?.hint}</span>
         <button
           onClick={() => setShowSettings((v) => !v)}
@@ -92,15 +108,32 @@ export default function SkinnerBar() {
               <label key={d.key} className="flex items-center gap-1 text-gray-300">
                 {d.label}
                 <input
-                  type="number" min={1} max={20}
+                  type="number" min={1} max={MAX_CLICK_TAGS}
                   value={sk.clickTags?.[d.key] ?? 1}
-                  onChange={(e) => updateSkinner({ clickTags: { ...sk.clickTags, [d.key]: Math.max(1, Math.min(20, Number(e.target.value) || 1)) } })}
+                  onChange={(e) => updateSkinner({ clickTags: { ...sk.clickTags, [d.key]: clamp(e.target.value) } })}
                   aria-label={`${d.label} click tag`}
                   className="bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5 w-12 text-white"
                 />
               </label>
             ))}
           </div>
+          <span className="text-gray-400">Manifest click tags</span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <input
+              type="number" min={1} max={MAX_CLICK_TAGS}
+              value={sk.clickTagCount ?? ''}
+              placeholder={String(autoCount)}
+              onChange={(e) => updateSkinner({ clickTagCount: e.target.value === '' ? null : clamp(e.target.value) })}
+              aria-label="Manifest click tag count"
+              className="bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5 w-14 text-white"
+            />
+            <span className="text-gray-500">
+              Exported: {skinnerClickTagCount(sk, surfaces)}. Empty = the highest tag the panels and clickthrough layers use ({autoCount});
+              set it higher for extra tags. Add clickthrough layers for more click areas on a panel.
+            </span>
+          </div>
+          <span className="text-gray-400">Side panels</span>
+          <div>{fitSelect}</div>
           <span className="text-gray-400">Page background</span>
           <div className="flex items-center gap-2">
             <input
