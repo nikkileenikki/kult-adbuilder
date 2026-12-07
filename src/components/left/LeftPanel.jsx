@@ -2,6 +2,7 @@ import React from 'react'
 import AddElementsSection from './AddElementsSection.jsx'
 import PropertiesSection from './PropertiesSection.jsx'
 import TemplatePanel from './TemplatePanel.jsx'
+import CanvasInfoSection from './CanvasInfoSection.jsx'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useAuthStore } from '../../store/authStore.js'
 
@@ -26,7 +27,7 @@ export default function LeftPanel({ onOpenSettings }) {
         </h1>
         {activeTemplate && <TemplatePanel />}
         <AddElementsSection />
-        {selectedId && <PropertiesSection />}
+        {selectedId ? <PropertiesSection /> : <CanvasInfoSection />}
       </div>
 
       {/* Footer — user identity, settings (brand guide / user management), logout */}

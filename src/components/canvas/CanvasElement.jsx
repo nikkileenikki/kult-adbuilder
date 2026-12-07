@@ -261,14 +261,22 @@ function ElementContent({ element, editingText, textRef, onTextBlur }) {
   }
 }
 
+const HANDLE_PX = 12
+
 function ResizeHandles({ element, canvasWidth, canvasHeight }) {
   const { updateElement } = useCanvasStore()
+  // Handles live inside the zoomed canvas, so a fixed 10px dot shrank with the zoom
+  // (2.5px at 25%) until it couldn't be grabbed. Sized and offset in canvas px that
+  // come out at a constant HANDLE_PX on screen, whatever the zoom.
+  const zoom = useUiStore((s) => s.canvasZoom / 100) || 1
+  const size = HANDLE_PX / zoom
+  const o = -size / 2
   const handles = [
-    { id: 'nw', style: { top: -5, left: -5 }, cursor: 'nw-resize' },
-    { id: 'ne', style: { top: -5, right: -5 }, cursor: 'ne-resize' },
-    { id: 'sw', style: { bottom: -5, left: -5 }, cursor: 'sw-resize' },
-    { id: 'se', style: { bottom: -5, right: -5 }, cursor: 'se-resize' },
-  ]
+    { id: 'nw', style: { top: o, left: o }, cursor: 'nw-resize' },
+    { id: 'ne', style: { top: o, right: o }, cursor: 'ne-resize' },
+    { id: 'sw', style: { bottom: o, left: o }, cursor: 'sw-resize' },
+    { id: 'se', style: { bottom: o, right: o }, cursor: 'se-resize' },
+  ].map((h) => ({ ...h, style: { ...h.style, width: size, height: size, borderWidth: 1 / zoom } }))
   return (
     <>
       {handles.map((h) => (
