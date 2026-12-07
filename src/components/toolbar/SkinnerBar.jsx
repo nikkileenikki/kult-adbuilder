@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
-import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, bandFit, surfaceDef } from '../../utils/skinner.js'
+import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, surfaceDef } from '../../utils/skinner.js'
 import { RUNTIME_JS_FILE, RUNTIME_CSS_FILE, downloadSkinnerRuntime } from '../../utils/exportSkinner.js'
 import ColorInput from '../common/ColorInput.jsx'
 
@@ -25,21 +25,7 @@ export default function SkinnerBar() {
       className="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-gray-200"
     >
       <option value="pin">Side: scale to the panel width (pin layers)</option>
-      <option value="crop">Side: fixed size, crop the outer edge (pin layers)</option>
       <option value="height">Side: scale the artwork to the screen height</option>
-    </select>
-  )
-
-  const bandSelect = (
-    <select
-      value={bandFit(sk)}
-      onChange={(e) => updateSkinner({ bandFit: e.target.value })}
-      aria-label="Top and bottom panel width"
-      title="How the top and bottom panels handle a browser narrower than their design"
-      className="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-gray-200"
-    >
-      <option value="scale">Width: scale the artwork to the panel</option>
-      <option value="crop">Width: fixed size, crop left and right</option>
     </select>
   )
 
@@ -107,7 +93,7 @@ export default function SkinnerBar() {
             </option>
           ))}
         </select>
-        {(sk.surface === 'left' || sk.surface === 'right') ? <span className="ml-1">{fitSelect}</span> : <span className="ml-1">{bandSelect}</span>}
+        {(sk.surface === 'left' || sk.surface === 'right') && <span className="ml-1">{fitSelect}</span>}
         <button
           onClick={() => setShowSettings((v) => !v)}
           aria-expanded={showSettings}
@@ -124,8 +110,11 @@ export default function SkinnerBar() {
             Add Clickthrough layers to the panels (pin them with Stretch to cover a whole panel). The manifest's click tag count
             follows the highest Click Index used.
           </span>
-          <span className="text-gray-400">Top &amp; bottom panels</span>
-          <div>{bandSelect}</div>
+          <span className="text-gray-400">Widths</span>
+          <span className="text-gray-500">
+            Layers are responsive: they scale with their panel. To keep a layer at its design size, cropped on narrower
+            screens instead of shrinking, select it and set <b>Width</b> to <b>Fixed</b>.
+          </span>
           <span className="text-gray-400">Side panels</span>
           <div>{fitSelect}</div>
           <span className="text-gray-400">Page background</span>

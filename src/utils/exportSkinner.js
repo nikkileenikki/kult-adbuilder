@@ -15,9 +15,9 @@ import {
   buildElementsHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
-import { resolveAnchor, resolveStretchX, allSurfaces, surfaceFit, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
+import { resolveAnchor, resolveStretchX, isFixedWidth, allSurfaces, surfaceFit, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v6'
+export const RUNTIME_VERSION = 'v7'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -35,7 +35,7 @@ export const SKINNER_RUNTIME_CSS = `/* Kult skinner runtime ${RUNTIME_VERSION} â
 html{background:var(--kt-page-bg,transparent)}
 body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box-sizing:border-box}
 .kt-panel{position:relative;overflow:hidden;opacity:0}
-.kt-stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.kt-stage{position:absolute;left:0;top:0;transform-origin:0 0;--kt-inv:1}
 .kt-band{width:100%;max-width:var(--kt-content-w,1280px);margin:0 auto;height:250px;z-index:10}
 .kt-top-ipad,.kt-bottom-ipad{display:none}
 @media only screen and (max-width:1024px){.kt-top-desktop,.kt-bottom-desktop{display:none}.kt-top-ipad,.kt-bottom-ipad{display:block}}
@@ -59,11 +59,9 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 //  - side panels in "height" mode scale the whole design to the screen height, and the
 //    stage takes the panel's width: layers are kept against the page's edge by the
 //    export (see surfaceHTML), and layers stretched horizontally fill the panel.
-//  - side panels in "crop" mode are never scaled: the stage is the panel, layers keep
-//    to the page's edge (the outer edge is cropped when narrower) and stretched ones
-//    fill it; vertical pins apply as in "pin" mode;
-//  - top/bottom panels in "crop" mode keep their design size (scaled up only to fill a
-//    wider panel), centred, so a narrower panel crops the design's left and right.
+// Each stage gets --kt-inv (1 / its scale) and --kt-ph (the panel's height on screen),
+// which layers set to a fixed width use to undo the scale and keep their design size
+// (see surfaceHTML).
 // Panels have no click of their own: clicks come from clickthrough layers.
 export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€” shared by every skinner; see exportSkinner.js */
 (function () {
@@ -87,16 +85,7 @@ export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€
       if (!pwid || !phei || !w || !h) continue;
       var s, x = 0, y = 0;
       var mode = st.getAttribute('data-fit');
-      if (mode === 'crop' && st.getAttribute('data-kind') === 'side') {
-        s = 1;
-        st.style.width = pwid + 'px';
-        st.style.height = phei + 'px';
-      } else if (mode === 'crop') {
-        s = Math.max(pwid / w, phei / h);
-        st.style.height = h + 'px';
-        x = (pwid - w * s) / 2;
-        y = (phei - h * s) / 2;
-      } else if (mode !== 'height') {
+      if (mode !== 'height') {
         s = pwid / w;
         st.style.height = (phei / s) + 'px';
       } else {
@@ -105,6 +94,8 @@ export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€
         st.style.width = (pwid / s) + 'px';
       }
       st.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
+      st.style.setProperty('--kt-inv', String(1 / s));
+      st.style.setProperty('--kt-ph', phei + 'px');
     }
   }
   function entrance() {
@@ -132,16 +123,21 @@ const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 //    middle or bottom, or stretched to its height (see resolveAnchor);
 //  - horizontally, stretched to the stage's width when asked (see resolveStretchX), and
 //    on a left side panel in "height" mode kept to the stage's right edge â€” the page
-//    side â€” instead of its left (the stage is then as wide as the panel, not the design).
+//    side â€” instead of its left (the stage is then as wide as the panel, not the design);
+//  - a layer set to a fixed width (isFixedWidth) is scaled by the stage's --kt-inv about
+//    its own centre, so it shows at its design size whatever the panel's scale. Its
+//    distances are measured on screen from the panel's centre (top/bottom panels) or
+//    the page's edge (side panels) and from the pinned top, middle or bottom, so a
+//    narrower panel crops it rather than shrinking it.
 // Each element's inline style from exportBanner starts
 // "position:absolute;left:Xpx;top:Ypx;width:Wpx;height:Hpx;" (other attributes, like an
 // image's src/alt, may sit between its id and its style); that geometry is rewritten.
 // A layer whose markup doesn't match is reported rather than silently left in place.
 export function surfaceHTML(def, surface, fit = 'pin') {
-  const pins = def.kind === 'band' ? fit !== 'crop' : fit !== 'height'
+  const pins = def.kind === 'band' || fit !== 'height'
   // A left side panel whose stage isn't its design width keeps layers to its right
   // edge, the page side.
-  const hugRight = def.key === 'left' && (fit === 'height' || fit === 'crop')
+  const hugRight = def.key === 'left' && fit === 'height'
   const all = surface.elements || []
   const ctx = { w: def.w, elements: all }
   const vOf = (el) => (pins ? resolveAnchor(el, def.h, ctx) : 'top')
@@ -153,10 +149,17 @@ export function surfaceHTML(def, surface, fit = 'pin') {
     if (!el.visible) return
     const v = vOf(el)
     const sx = resolveStretchX(el, def.h, ctx)
-    if (v === 'top' && !sx && !hugRight) return
+    const fixed = isFixedWidth(el)
+    if (v === 'top' && !sx && !hugRight && !fixed) return
     const x = Number(el.x) || 0, y = Number(el.y) || 0
     const w = Number(el.width) || 0, h = Number(el.height) || 0
     const right = def.w - (x + w), below = def.h - (y + h)
+    const re = new RegExp(`(id="${reEscape(el.id)}"[^>]*?style=")position:absolute;left:${reEscape(el.x)}px;top:${reEscape(el.y)}px;width:${reEscape(el.width)}px;height:${reEscape(el.height)}px;`)
+    if (!re.test(html)) throw new Error(`Couldn't lay out layer ${el.id} on the ${def.label} panel.`)
+    if (fixed) {
+      html = html.replace(re, (_, head) => `${head}position:absolute;${fixedGeometry(def, v, { x, y, w, h, right, below })}`)
+      return
+    }
     const horiz = sx
       ? `left:${x}px;width:calc(100% - ${x + right}px);`
       : hugRight ? `left:auto;right:${right}px;width:${w}px;` : `left:${x}px;width:${w}px;`
@@ -167,11 +170,35 @@ export function surfaceHTML(def, surface, fit = 'pin') {
       middle: `top:calc(50% ${o < 0 ? '-' : '+'} ${Math.abs(o)}px);height:${h}px;`,
       stretch: `top:${y}px;height:calc(100% - ${y + below}px);`,
     }[v]
-    const re = new RegExp(`(id="${reEscape(el.id)}"[^>]*?style=")position:absolute;left:${reEscape(el.x)}px;top:${reEscape(el.y)}px;width:${reEscape(el.width)}px;height:${reEscape(el.height)}px;`)
-    if (!re.test(html)) throw new Error(`Couldn't lay out layer ${el.id} on the ${def.label} panel.`)
     html = html.replace(re, (_, head) => `${head}position:absolute;${horiz}${vert}`)
   })
   return html
+}
+
+// A fixed-width layer's geometry. The box keeps its design size and is scaled by
+// --kt-inv about its centre (the CSS "scale" property, separate from the transform
+// that rotation and animations use), so on screen it is exactly its design size. Each
+// offset is where its centre must sit in stage px: the on-screen distance times
+// --kt-inv, less half the box (the scale is about the centre). Horizontally it is
+// measured from the panel's centre on a top/bottom panel, from the page's edge on a
+// side panel; vertically from the pinned top, middle or bottom. Stretched to the
+// panel's height, it fills the panel's on-screen height (--kt-ph) less its margins.
+const n = (v) => +v.toFixed(3)
+const inv = (px, half) => `calc(${n(px)}px * var(--kt-inv) - ${n(half)}px)`
+function fixedGeometry(def, v, { x, y, w, h, right, below }) {
+  const horiz = def.kind === 'band'
+    ? `left:calc(50% + ${n(x + w / 2 - def.w / 2)}px * var(--kt-inv) - ${n(w / 2)}px);width:${w}px;`
+    : def.key === 'left'
+      ? `left:auto;right:${inv(right + w / 2, w / 2)};width:${w}px;`
+      : `left:${inv(x + w / 2, w / 2)};width:${w}px;`
+  const o = y + h / 2 - def.h / 2
+  const vert = {
+    top: `top:${inv(y + h / 2, h / 2)};height:${h}px;`,
+    bottom: `top:auto;bottom:${inv(below + h / 2, h / 2)};height:${h}px;`,
+    middle: `top:calc(50% + ${n(o)}px * var(--kt-inv) - ${n(h / 2)}px);height:${h}px;`,
+    stretch: `top:calc(${y}px * var(--kt-inv) + (var(--kt-ph, ${def.h}px) - ${y + below}px) * (var(--kt-inv) - 1) / 2);height:calc(var(--kt-ph, ${def.h}px) - ${y + below}px);`,
+  }[v]
+  return `${horiz}${vert}scale:var(--kt-inv);`
 }
 
 const activeDefs = activeSurfaceDefs
