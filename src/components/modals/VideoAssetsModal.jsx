@@ -102,12 +102,9 @@ export default function VideoAssetsModal({ onClose }) {
         token, libraryId: ftLibrary.id, video, targetHeight, qualityLabel, targetWidth, transcoded,
         outputName: options.outputName, settings: options.settings,
       })
-      // Encoding can take a while on FT's side — don't block on it here. Refresh the
-      // library periodically; the video will show up under Transcoded once ready.
-      setUploadStatus({ type: 'success', message: `Transcoding "${name}" started — it will appear under Transcoded once FT finishes.` })
-      setTimeout(refreshLists, 15000)
-      setTimeout(refreshLists, 45000)
-      setTimeout(refreshLists, 90000)
+      // The job is followed until Flashtalking finishes it (transcodeJobStore); the
+      // Video Library reloads its lists when it does.
+      setUploadStatus({ type: 'success', message: `Transcoding "${name}" started — you'll be notified when Flashtalking finishes.` })
       return name
     } catch (err) {
       setUploadStatus({ type: 'error', message: err.message })

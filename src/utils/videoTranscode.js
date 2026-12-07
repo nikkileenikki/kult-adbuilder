@@ -1,3 +1,5 @@
+import { trackTranscodeJob } from '../store/transcodeJobStore.js'
+
 // Shared by the two places that transcode a Flashtalking video — the header's Video
 // Assets window (VideoAssetsModal.jsx) and a video layer's own library
 // (VideoProperties.jsx) — so naming and encode settings can't drift between them.
@@ -128,5 +130,7 @@ export async function startTranscode({ token, libraryId, video, targetHeight, qu
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || 'Encode failed')
+  // Follow the job until Flashtalking reports it finished (see transcodeJobStore).
+  trackTranscodeJob({ jobId: data.jobId, name, videoId: video.id, libraryId })
   return name
 }
