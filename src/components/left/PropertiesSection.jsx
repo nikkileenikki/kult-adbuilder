@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, surfacePins, PIN_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchor, resolveStretchX, surfacePins, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -122,7 +122,7 @@ export default function PropertiesSection() {
           // A panel's height (in design px) changes with the browser, so a layer is
           // pinned to its top, middle or bottom, or stretched to its height, rather than
           // kept at its exact y (see skinner.js resolveAnchor and exportSkinner.js).
-          <Field label="Pin to panel">
+          <Field label="Pin to panel (height)">
             {/* Five labelled buttons overflowed the 224px panel; icons in an even grid
                 fit, with the name in the tooltip and in the hint below. */}
             <div className="grid grid-cols-5 gap-1" role="group" aria-label="Pin to panel">
@@ -151,6 +151,39 @@ export default function PropertiesSection() {
             </p>
           </Field>
         )}
+
+        {skinner && (() => {
+          // Horizontal stretch: fills the panel's width, keeping the left/right margins.
+          // Only side panels following the screen height change width (the rest scale
+          // to it), so elsewhere it is set ahead of time and the hint says so.
+          const choice = el.skinStretchX || 'auto'
+          const on = resolveStretchX(el, canvasHeight, { w: canvasWidth, elements })
+          const live = !surfacePins(skinner, skinner.surface)
+          return (
+            <Field label="Stretch width">
+              <div className="grid grid-cols-3 gap-1" role="group" aria-label="Stretch width">
+                {STRETCH_X_OPTIONS.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={choice === a}
+                    title={STRETCH_X_TITLES[a]}
+                    onClick={() => save({ skinStretchX: a === 'auto' ? undefined : a })}
+                    className={`min-w-0 h-7 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold ${choice === a ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
+                  >
+                    {a === 'stretch' && <i className="fa-solid fa-arrows-left-right" style={{ fontSize: 11 }} />}
+                    {a[0].toUpperCase() + a.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-gray-500 mt-1">
+                {choice === 'auto' ? `Auto: ${on ? 'stretch (the full-size bottom layer is the background)' : 'fixed'}. ` : ''}
+                {on ? 'Fills the panel\'s width, keeping its left and right margins.' : 'Keeps its width.'}
+                {!live && ' Takes effect on side panels set to follow the screen height; this panel scales to its width.'}
+              </p>
+            </Field>
+          )
+        })()}
 
         {el.type === 'text' && <TextProperties el={el} update={update} save={save} />}
         {el.type === 'shape' && <ShapeProperties el={el} update={update} save={save} />}
@@ -221,6 +254,11 @@ export function SelectInput({ value, onChange, children }) {
   )
 }
 
+const STRETCH_X_TITLES = {
+  auto: 'Auto — the background stretches, other layers keep their width',
+  fixed: 'Fixed — keeps its width',
+  stretch: 'Stretch — fills the panel width (backgrounds)',
+}
 const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line', stretch: 'fa-arrows-up-down' }
 const PIN_TITLES = {
   auto: 'Auto — picked from where the layer sits',
