@@ -34,40 +34,37 @@ export const COPY_SOURCES = {
 }
 export const surfaceDef = (key) => SKINNER_SURFACES.find((s) => s.key === key)
 
-export const DEFAULT_CLICK_TAGS = { top: 1, ipad: 1, left: 2, right: 2, bottom: 1, bottomIpad: 1 }
 // Flashtalking takes any number of click tags; this only keeps a typo from asking for
 // thousands in the manifest.
-export const MAX_CLICK_TAGS = 99
+const MAX_CLICK_TAGS = 99
 const clampTag = (n) => Math.max(1, Math.min(MAX_CLICK_TAGS, Math.round(Number(n) || 1)))
 
 // How the side panels handle the browser's height:
 //  'pin'    — scaled to the panel's width; each layer pinned to its top, middle or bottom
-//  'height' — the whole design scales with the screen height, covering the panel
+//  'height' — the whole design scales with the screen height; the stage takes the
+//             panel's width, so layers keep to the page's edge or stretch across it
 export const sideFit = (skinner) => (skinner?.sideFit === 'height' ? 'height' : 'pin')
 
 // The panels that make up the skinner, in page order.
 export const activeSurfaceDefs = (skinner) =>
   SKINNER_SURFACES.filter((d) => !d.optional || !!skinner?.hasBottom)
 
-// The manifest's click tag count: the highest tag any panel or clickthrough layer
-// uses, raised to the skinner's own "click tags" setting when that's higher (for tags
-// fired by custom code).
+// The manifest's click tag count: the highest tag any clickthrough layer uses. Panels
+// have no click of their own; clicks come only from clickthrough layers.
 export function skinnerClickTagCount(skinner, surfaces) {
-  const defs = activeSurfaceDefs(skinner)
-  const used = [
-    ...defs.map((d) => clampTag(skinner.clickTags?.[d.key])),
-    ...defs.flatMap((d) => (surfaces[d.key]?.elements || [])
-      .filter((e) => e.visible && e.type === 'clickthrough')
-      .map((e) => clampTag(e.clickIndex))),
-  ]
-  return Math.max(1, ...used, skinner.clickTagCount ? clampTag(skinner.clickTagCount) : 1)
+  const used = activeSurfaceDefs(skinner).flatMap((d) => (surfaces[d.key]?.elements || [])
+    .filter((e) => e.visible && e.type === 'clickthrough')
+    .map((e) => clampTag(e.clickIndex)))
+  return Math.max(1, ...used)
 }
 
 // Fixes up a skinner saved before a panel existed (e.g. Bottom (iPad)).
 export function normalizeSkinner(sk) {
   const surfaces = { ...(sk.surfaces || {}) }
   for (const d of SKINNER_SURFACES) if (!surfaces[d.key]) surfaces[d.key] = { elements: [], groups: [] }
-  return { ...sk, clickTags: { ...DEFAULT_CLICK_TAGS, ...(sk.clickTags || {}) }, surfaces }
+  // Panel click tags (clickTags / clickTagCount) were dropped for clickthrough layers.
+  const { clickTags, clickTagCount, ...rest } = sk
+  return { ...rest, surfaces }
 }
 
 export function newSkinner() {
@@ -80,9 +77,6 @@ export function newSkinner() {
     cdnBase: '',
     pageBackground: '',
     sideFit: 'pin',
-    clickTags: { ...DEFAULT_CLICK_TAGS },
-    // Minimum click tag count for the manifest; null = just what the panels use.
-    clickTagCount: null,
     surfaces: Object.fromEntries(SKINNER_SURFACES.map((s) => [s.key, { elements: [], groups: [] }])),
   }
 }
@@ -98,16 +92,32 @@ export const PIN_OPTIONS = ['auto', 'top', 'middle', 'bottom', 'stretch']
 export function resolveAnchor(el, surfaceH, { w, elements } = {}) {
   const a = el.skinAnchor
   if (a === 'top' || a === 'middle' || a === 'bottom' || a === 'stretch') return a
-  const x = Number(el.x) || 0, y = Number(el.y) || 0
-  const eh = Number(el.height) || 0, ew = Number(el.width) || 0
-  if (w && elements && el.type !== 'text' && x <= 0 && y <= 0 && x + ew >= w && y + eh >= surfaceH) {
-    const lowest = elements.filter((e) => e.visible !== false).reduce((m, e) => ((e.zIndex || 0) < (m.zIndex || 0) ? e : m), el)
-    if (lowest.id === el.id) return 'stretch'
-  }
+  if (isBackground(el, surfaceH, { w, elements })) return 'stretch'
+  const y = Number(el.y) || 0, eh = Number(el.height) || 0
   const center = y + eh / 2
   if (center < surfaceH / 3) return 'top'
   if (center > (surfaceH * 2) / 3) return 'bottom'
   return 'middle'
+}
+
+// The panel's background: its bottom layer, covering the whole design (not text).
+function isBackground(el, surfaceH, { w, elements } = {}) {
+  if (!w || !elements || el.type === 'text') return false
+  const x = Number(el.x) || 0, y = Number(el.y) || 0
+  if (x > 0 || y > 0 || x + (Number(el.width) || 0) < w || y + (Number(el.height) || 0) < surfaceH) return false
+  const lowest = elements.filter((e) => e.visible !== false).reduce((m, e) => ((e.zIndex || 0) < (m.zIndex || 0) ? e : m), el)
+  return lowest.id === el.id
+}
+
+// Whether a layer stretches across the panel's width, keeping its left and right
+// margins. The width only changes on side panels set to follow the screen height (the
+// others scale to their width), where it fills the strip beside the design.
+// el.skinStretchX: 'stretch' | 'fixed' | unset (auto: the background stretches).
+export const STRETCH_X_OPTIONS = ['auto', 'fixed', 'stretch']
+export function resolveStretchX(el, surfaceH, ctx = {}) {
+  if (el.skinStretchX === 'stretch') return true
+  if (el.skinStretchX === 'fixed') return false
+  return isBackground(el, surfaceH, ctx)
 }
 
 // Whether layers on this surface are pinned (everything except side panels set to scale
