@@ -98,7 +98,7 @@ function buildElementHTML(el) {
 // stack, containing all its members in their relative z-order — this doesn't assume
 // group members are contiguous in `sorted`, since a plain "assign to group" drag drop
 // doesn't renumber zIndex to make that true until the next explicit reorder.
-function buildElementsHTML(sorted, groups) {
+export function buildElementsHTML(sorted, groups) {
   const groupIds = new Set((groups || []).map((g) => g.id))
   const seen = new Set()
   const parts = []
@@ -117,7 +117,7 @@ function buildElementsHTML(sorted, groups) {
   return parts.join('\n    ')
 }
 
-function buildAnimationJS(elements, stopPoints, animDuration, animLoop) {
+export function buildAnimationJS(elements, stopPoints, animDuration, animLoop) {
   // Assigns the shared `tl` var (declared at the top of the exported script, see
   // _buildHTML) instead of a locally-scoped `var tl` — invisible-layer actions like
   // "jump to X seconds" and "resume timeline" (buildActionJS below) need to reach the
@@ -207,7 +207,7 @@ function buildAnimationJS(elements, stopPoints, animDuration, animLoop) {
 // scheduling it on the shared timeline. `fired` is tracked per cue and recomputed from
 // currentTime on every timeupdate (not a one-way latch), so seeking backward or a
 // looping video naturally re-arms and replays cues on the way forward again.
-function buildVideoCueJS(elements) {
+export function buildVideoCueJS(elements) {
   const videos = elements.filter((el) => el.visible && el.type === 'video' && (el.timeCues || []).length)
   if (!videos.length) return ''
 
@@ -257,7 +257,7 @@ function buildVideoCueJS(elements) {
   return lines.join('\n')
 }
 
-function buildClickTagJS(elements) {
+export function buildClickTagJS(elements) {
   const clicks = elements.filter((el) => el.visible && el.type === 'clickthrough')
   if (!clicks.length) return ''
   const lines = clicks.map((el) => {
@@ -268,7 +268,7 @@ function buildClickTagJS(elements) {
   return lines.join('\n')
 }
 
-function buildManifestJS({ canvasWidth, canvasHeight, elements, customManifest }) {
+export function buildManifestJS({ canvasWidth, canvasHeight, elements, customManifest }) {
   const videos = (elements || [])
     .filter((el) => el.visible && el.type === 'video' && el.videoName && el.videoUrl)
     .map((el) => ({ name: el.videoName, ref: el.videoUrl }))
@@ -357,7 +357,7 @@ function buildActionJS(action, elements) {
   }
 }
 
-function buildTrackingJS(elements) {
+export function buildTrackingJS(elements) {
   const tracked = elements.filter((el) => el.visible && el.type === 'invisible' && (el.trackingName || (el.actions || []).length))
   if (!tracked.length) return ''
 
@@ -423,7 +423,7 @@ function resolveTargetElements(targetId, elements) {
 // rotation come from the elements array (baked into the generated JS as literals)
 // rather than read back from the DOM, so revert is exact regardless of which effects
 // are enabled, and regardless of how many elements a group target expands to.
-function buildHoverEffectJS(elements) {
+export function buildHoverEffectJS(elements) {
   const hoverLayers = elements.filter((el) =>
     el.visible && el.type === 'invisible' && el.trackingType === 'none' &&
     ((el.hoverBgId && el.hoverBgColor) || (el.hoverTextId && el.hoverTextColor) || (el.hoverScaleId && el.hoverScaleFactor))
@@ -473,7 +473,7 @@ function buildHoverEffectJS(elements) {
   return lines.join('\n')
 }
 
-function escapeHtml(str) {
+export function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -699,7 +699,7 @@ export async function buildPreviewHtml({ elements, groups, canvasWidth, canvasHe
   return html
 }
 
-export function saveBannerJSON({ elements, groups, canvasWidth, canvasHeight, bannerName, animDuration, animLoop, animStopPoints, activeTemplate }) {
+export function saveBannerJSON({ elements, groups, canvasWidth, canvasHeight, bannerName, animDuration, animLoop, animStopPoints, activeTemplate, skinner }) {
   const template = activeTemplate ? {
     id: activeTemplate.id,
     name: activeTemplate.name,
@@ -712,7 +712,7 @@ export function saveBannerJSON({ elements, groups, canvasWidth, canvasHeight, ba
     tokenValues: activeTemplate.tokenValues || {},
     sizes: activeTemplate.sizes || {},
   } : null
-  const data = JSON.stringify({ version: 1, bannerName, canvasWidth, canvasHeight, animDuration, animLoop, animStopPoints, elements, groups, template }, null, 2)
+  const data = JSON.stringify({ version: 1, bannerName, canvasWidth, canvasHeight, animDuration, animLoop, animStopPoints, elements, groups, template, ...(skinner ? { skinner } : {}) }, null, 2)
   const blob = new Blob([data], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

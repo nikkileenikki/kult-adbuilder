@@ -9,6 +9,9 @@ import LibraryPickerModal from '../modals/LibraryPickerModal.jsx'
 import VideoAssetsModal from '../modals/VideoAssetsModal.jsx'
 import PreviewModal from '../modals/PreviewModal.jsx'
 import VideoExportModal from '../modals/VideoExportModal.jsx'
+import SkinnerPreviewModal from '../modals/SkinnerPreviewModal.jsx'
+import { enterSkinner, exitSkinner, allSurfaces, surfaceDef } from '../../utils/skinner.js'
+import { exportSkinnerZip } from '../../utils/exportSkinner.js'
 
 const PRESET_SIZES = [
   { value: '300x250', label: '300×250', w: 300, h: 250 },
@@ -18,10 +21,12 @@ const PRESET_SIZES = [
   { value: '970x250', label: '970×250', w: 970, h: 250 },
   { value: '320x50',  label: '320×50',  w: 320, h: 50 },
   { value: 'custom',  label: 'Custom',  w: null, h: null },
+  // Not a size: switches the editor to the skinner format (panels around the page).
+  { value: 'skinner', label: 'Skinner',  w: null, h: null },
 ]
 
 export default function Toolbar() {
-  const { elements, groups, canvasWidth, canvasHeight, setCanvasSize, animDuration, animLoop, setAnimDuration, setAnimLoop, animStopPoints, setAnimStopPoints, activeTemplate } = useCanvasStore()
+  const { elements, groups, canvasWidth, canvasHeight, setCanvasSize, animDuration, animLoop, setAnimDuration, setAnimLoop, animStopPoints, setAnimStopPoints, activeTemplate, skinner } = useCanvasStore()
   const { saveState, undo, redo } = useHistoryStore()
   const { openModal, canvasZoom: zoom, setCanvasZoom: setZoom, ftLibrary, activeBrandId, setActiveBrandId, brandListVersion } = useUiStore()
   const { token } = useAuthStore()
@@ -50,6 +55,7 @@ export default function Toolbar() {
   // refresh even though the canvas itself was the right size. Keep the dropdown in sync
   // whenever the actual canvas size changes, from hydration or anywhere else.
   useEffect(() => {
+    if (skinner) { setSizeValue('skinner'); return }
     const preset = PRESET_SIZES.find((p) => p.w === canvasWidth && p.h === canvasHeight)
     if (preset) {
       setSizeValue(preset.value)
@@ -58,7 +64,7 @@ export default function Toolbar() {
       setCustomW(canvasWidth)
       setCustomH(canvasHeight)
     }
-  }, [canvasWidth, canvasHeight])
+  }, [canvasWidth, canvasHeight, skinner])
   const [showPublish, setShowPublish] = useState(false)
   const [showLibraryPicker, setShowLibraryPicker] = useState(false)
   const [showVideoAssets, setShowVideoAssets] = useState(false)
@@ -92,6 +98,20 @@ export default function Toolbar() {
 
   const onSizeChange = (e) => {
     const val = e.target.value
+    if (val === 'skinner') {
+      if (skinner) return
+      if (elements.length && !confirm('Switch to a skinner? The current layers become its Top panel.')) return
+      enterSkinner()
+      setSizeValue('skinner')
+      requestAnimationFrame(() => fitZoom(1280, 250))
+      return
+    }
+    if (skinner) {
+      const label = surfaceDef(skinner.surface)?.label || 'current'
+      if (!confirm(`Leave the skinner format? Only the ${label} panel's layers are kept; the other panels are removed.`)) return
+      const preset = PRESET_SIZES.find((p) => p.value === val)
+      exitSkinner(preset?.w || customW, preset?.h || customH)
+    }
     setSizeValue(val)
     const preset = PRESET_SIZES.find((p) => p.value === val)
     if (preset && preset.w) {
@@ -120,8 +140,9 @@ export default function Toolbar() {
       elements: [], groups: [], selectedId: null,
       canvasWidth: 300, canvasHeight: 250,
       animDuration: 5, animLoop: 1, animStopPoints: [],
-      activeTemplate: null,
+      activeTemplate: null, skinner: null,
     })
+    useHistoryStore.setState({ past: [], future: [] })
     setBannerName('ad-banner')
     setSizeValue('300x250')
     setZoom(100)
@@ -129,12 +150,15 @@ export default function Toolbar() {
 
   const handleExportZip = async () => {
     setMenuOpen(false)
+    if (skinner) { await exportSkinnerZip(useCanvasStore.getState(), { bannerName }); return }
     await exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
   }
 
   const handleSave = () => {
     setMenuOpen(false)
-    saveBannerJSON({ elements, groups, canvasWidth, canvasHeight, bannerName, animDuration, animLoop, animStopPoints, activeTemplate })
+    // A skinner is saved with every panel (the canvas only holds the one being edited).
+    const sk = skinner ? { ...skinner, surfaces: allSurfaces(useCanvasStore.getState()) } : null
+    saveBannerJSON({ elements, groups, canvasWidth, canvasHeight, bannerName, animDuration, animLoop, animStopPoints, activeTemplate, skinner: sk })
   }
 
   const handleLoad = () => {
@@ -153,6 +177,24 @@ export default function Toolbar() {
         return
       }
       saveState()
+      if (data.skinner && data.skinner.surfaces) {
+        // A saved skinner: open it on the panel it was saved on.
+        const def = surfaceDef(data.skinner.surface) || surfaceDef('top')
+        const surf = data.skinner.surfaces[def.key] || { elements: [], groups: [] }
+        useCanvasStore.setState({
+          skinner: { ...data.skinner, surface: def.key },
+          elements: surf.elements || [], groups: surf.groups || [], selectedId: null,
+          canvasWidth: def.w, canvasHeight: def.h, activeTemplate: null, animStopPoints: [],
+        })
+        useHistoryStore.setState({ past: [], future: [] })
+        if (data.bannerName) setBannerName(data.bannerName)
+        if (data.animDuration) setAnimDuration(data.animDuration)
+        if (data.animLoop) setAnimLoop(data.animLoop)
+        setSizeValue('skinner')
+        requestAnimationFrame(() => fitZoom(def.w, def.h))
+        return
+      }
+      if (useCanvasStore.getState().skinner) useCanvasStore.setState({ skinner: null })
       const w = data.canvasWidth
       const h = data.canvasHeight
       if (w && h) {
@@ -205,7 +247,7 @@ export default function Toolbar() {
           className="bg-gray-800 rounded px-2 py-1 text-sm text-white border border-gray-700 focus:border-blue-500 focus:outline-none">
           {PRESET_SIZES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
         </select>
-        {sizeValue === 'custom' && (
+        {sizeValue === 'custom' && !skinner && (
           <>
             <input type="number" value={customW} onChange={(e) => setCustomW(Number(e.target.value))}
               className="bg-gray-800 rounded px-2 py-1 text-sm w-16 text-white border border-gray-700" placeholder="W" />
@@ -299,7 +341,8 @@ export default function Toolbar() {
                 icon="fa-video"
                 iconClass="text-rose-400"
                 label="Export as Video (.mp4)"
-                title="Render the animation to a video file for social placements"
+                disabled={!!skinner}
+                title={skinner ? 'Not available for skinners — their size depends on the browser' : 'Render the animation to a video file for social placements'}
                 onClick={() => { setMenuOpen(false); setShowVideoExport(true) }}
               />
               <MenuItem
@@ -394,8 +437,9 @@ export default function Toolbar() {
         <VideoAssetsModal onClose={() => setShowVideoAssets(false)} />
       )}
 
-      {showPreview && (
-        <PreviewModal onClose={() => setShowPreview(false)} />
+      {showPreview && (skinner
+        ? <SkinnerPreviewModal onClose={() => setShowPreview(false)} bannerName={bannerName} />
+        : <PreviewModal onClose={() => setShowPreview(false)} />
       )}
 
       {showVideoExport && (

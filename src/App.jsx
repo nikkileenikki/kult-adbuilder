@@ -13,6 +13,7 @@ import AnimationModal from './components/modals/AnimationModal.jsx'
 import TemplateGallery from './components/modals/TemplateGallery.jsx'
 import TemplateBuilderBar from './components/toolbar/TemplateBuilderBar.jsx'
 import TranscodeNotices from './components/TranscodeNotices.jsx'
+import SkinnerBar from './components/toolbar/SkinnerBar.jsx'
 
 export default function App({ onOpenSettings }) {
   const { activeModal, templateBuilder } = useUiStore()
@@ -66,6 +67,8 @@ export default function App({ onOpenSettings }) {
         <Toolbar />
         {/* Template Builder Bar — purple admin bar shown only while building/editing a template */}
         {templateBuilder && <TemplateBuilderBar />}
+        {/* Skinner Bar — panel tabs and settings, only while editing a skinner */}
+        <SkinnerBar />
         {/* Canvas — the scrollable stage containing the banner (see Canvas.jsx for its internals) */}
         <Canvas />
         {/* Timeline — animation timeline/track editor docked at the bottom */}
