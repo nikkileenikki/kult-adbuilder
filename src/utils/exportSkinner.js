@@ -15,7 +15,7 @@ import {
   buildElementsHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
-import { resolveAnchor, resolveWidth, resolveHeight, allSurfaces, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
+import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, allSurfaces, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
 
 export const RUNTIME_VERSION = 'v8'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
@@ -112,9 +112,9 @@ const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 //      stretch    — stretches with the panel, keeping its share of it (a full-size
 //                   layer fills it; others keep their margins in proportion);
 //      fixed      — its on-screen size and distances stay at design px: lengths are
-//                   multiplied by the stage's --kt-inv. Horizontally it keeps to the
-//                   panel's centre (top/bottom panels) or the page's edge (side panels),
-//                   so a narrower panel crops it.
+//                   multiplied by the stage's --kt-inv. Horizontally it keeps its
+//                   distance from the panel's left, centre or right (resolveAnchorX), so
+//                   a narrower panel crops it from the other side(s).
 //    Fixed in both directions, the layer is scaled by --kt-inv instead (the CSS
 //    "scale" property, about its centre, separate from the transform that rotation and
 //    animations use), so text and everything else in it keeps its design size too.
@@ -172,9 +172,12 @@ function layerGeometry(def, v, wm, hm, el) {
   const pct = (v, of) => `${num((v / of) * 100)}%`
   if (wm === 'stretch') horiz = `left:${pct(x, def.w)};width:${pct(w, def.w)};`
   else if (wm === 'responsive') horiz = `left:${x}px;width:${w}px;`
-  else if (def.kind === 'band') horiz = `left:${len('50%', 0, x - def.w / 2 + half(w), half(w))};width:${fixLen(w)};`
-  else if (def.key === 'left') horiz = `left:auto;right:${len('', 0, right + half(w), half(w))};width:${fixLen(w)};`
-  else horiz = `left:${len('', 0, x + half(w), half(w))};width:${fixLen(w)};`
+  else {
+    const hx = resolveAnchorX(el, def)
+    if (hx === 'center') horiz = `left:${len('50%', 0, x - def.w / 2 + half(w), half(w))};width:${fixLen(w)};`
+    else if (hx === 'right') horiz = `left:auto;right:${len('', 0, right + half(w), half(w))};width:${fixLen(w)};`
+    else horiz = `left:${len('', 0, x + half(w), half(w))};width:${fixLen(w)};`
+  }
 
   let vert
   if (hm === 'stretch') vert = `top:${pct(y, def.h)};height:${pct(h, def.h)};`

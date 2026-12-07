@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, resolveWidth, resolveHeight, PIN_OPTIONS, SIZE_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, surfaceDef, PIN_OPTIONS, PIN_X_OPTIONS, SIZE_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -126,7 +126,6 @@ export default function PropertiesSection() {
           const pinned = resolveAnchor(el, canvasHeight)
           const wm = resolveWidth(el)
           const hm = resolveHeight(el, canvasHeight, { w: canvasWidth, elements })
-          const side = skinner.surface === 'left' || skinner.surface === 'right'
           const btn = (active) => `min-w-0 h-7 px-0.5 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold tracking-tight overflow-hidden ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`
           const sizeRow = (label, key, mode) => (
             <Field label={label}>
@@ -158,9 +157,25 @@ export default function PropertiesSection() {
                 </p>
               </Field>
               {sizeRow('Width', 'skinStretchX', wm)}
+              {wm === 'fixed' && (
+                // A fixed-width layer keeps its distance from one side of the panel and
+                // is cropped from the other(s) when the panel is narrower.
+                <Field label="Pin horizontally">
+                  <div className="grid grid-cols-4 gap-1" role="group" aria-label="Pin horizontally">
+                    {PIN_X_OPTIONS.map((a) => {
+                      const on = (PIN_X_OPTIONS.includes(el.skinAnchorX) ? el.skinAnchorX : 'auto') === a
+                      return (
+                        <button key={a} type="button" aria-pressed={on} aria-label={PIN_X_NAMES[a]} title={PIN_X_TITLES[a]} onClick={() => save({ skinAnchorX: a })} className={btn(on)}>
+                          {a === 'auto' ? 'Auto' : <i className={`fa-solid ${PIN_X_ICONS[a]}`} style={{ fontSize: 12 }} />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Field>
+              )}
               {sizeRow('Height', 'skinHeight', hm)}
               <p className="text-[11px] text-gray-500 -mt-1" data-size-hint>
-                {SIZE_HINT(wm, hm, side, !el.skinHeight && hm === 'stretch' && el.skinAnchor !== 'stretch')}
+                {SIZE_HINT(wm, hm, resolveAnchorX(el, surfaceDef(skinner.surface)), !el.skinHeight && hm === 'stretch' && el.skinAnchor !== 'stretch')}
               </p>
             </>
           )
@@ -241,9 +256,22 @@ const SIZE_TITLES = {
   fixed: 'Fixed — keeps its design size; cropped instead of shrinking on narrower screens',
   stretch: 'Stretch — stretches with the panel, keeping its share of it',
 }
-function SIZE_HINT(wm, hm, side, autoBg) {
+const PIN_X_NAMES = { auto: 'Auto', left: 'Left', center: 'Centre', right: 'Right' }
+const PIN_X_ICONS = { left: 'fa-arrow-left-long', center: 'fa-arrows-left-right-to-line', right: 'fa-arrow-right-long' }
+const PIN_X_TITLES = {
+  auto: 'Auto — centred on top/bottom panels, against the page edge on side panels',
+  left: 'Left — keeps its distance from the panel\'s left edge; cropped from the right',
+  center: 'Centre — stays centred; cropped from both sides',
+  right: 'Right — keeps its distance from the panel\'s right edge; cropped from the left',
+}
+const CROP_HINT = {
+  left: ' It keeps to the panel\'s left; cropped from the right when the panel is narrower.',
+  center: ' It stays centred, cropped left and right when the panel is narrower.',
+  right: ' It keeps to the panel\'s right; cropped from the left when the panel is narrower.',
+}
+function SIZE_HINT(wm, hm, hx, autoBg) {
   const say = (dim, m) => (m === 'responsive' ? `${dim} scales with the panel` : m === 'fixed' ? `${dim} keeps its design size` : `${dim} stretches with the panel`)
-  const crop = wm === 'fixed' ? (side ? ' It keeps to the page\'s edge; the outer edge is cropped when the panel is narrower.' : ' It stays centred, cropped left and right when the panel is narrower.') : ''
+  const crop = wm === 'fixed' ? CROP_HINT[hx] : ''
   return `${say('Width', wm)}; ${say('height', hm)}${autoBg ? ' (the full-size bottom layer is the background)' : ''}.${crop}`
 }
 const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line' }
