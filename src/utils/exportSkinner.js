@@ -216,8 +216,15 @@ function buildPage({ skinner, surfaces, bannerName, animDuration, animLoop, prev
   ].filter(Boolean).join('\n')
 
   const bg = skinner.pageBackground ? `\n  <style>:root{--kt-page-bg:${String(skinner.pageBackground).replace(/[;{}<>]/g, '')}}</style>` : ''
-  const cssTag = preview ? `<style>\n${SKINNER_RUNTIME_CSS}\n</style>` : `<link rel="stylesheet" href="${escapeHtml(cssHref)}" />`
-  const jsTag = preview ? `<script>\n${SKINNER_RUNTIME_JS}\n<\/script>` : `<script src="${escapeHtml(jsHref)}"><\/script>`
+  // Without a CDN URL the runtime is inlined, so the page can never lose it (opened
+  // straight from inside the ZIP, say). With one, a CDN file that fails to load (not
+  // uploaded yet) falls back to the copy shipped next to index.html: without the
+  // runtime the panels aren't laid out and stretched layers follow the window instead.
+  const inline = preview || !cssHref
+  const cssTag = inline ? `<style>\n${SKINNER_RUNTIME_CSS}\n</style>`
+    : `<link rel="stylesheet" href="${escapeHtml(cssHref)}" onerror="this.onerror=null;this.href='${RUNTIME_CSS_FILE}'" />`
+  const jsTag = inline ? `<script>\n${SKINNER_RUNTIME_JS}\n<\/script>`
+    : `<script src="${escapeHtml(jsHref)}" onerror="var s=document.createElement('script');s.src='${RUNTIME_JS_FILE}';document.body.appendChild(s)"><\/script>`
   // Preview only: a stand-in for the publisher's page, so the panels can be seen
   // framing it and the page can be scrolled.
   const demo = preview ? `\n<div style="max-width:1280px;margin:0 auto;padding:24px 0;min-height:1600px;background:#f3f4f6;font:14px/1.5 Arial,sans-serif;color:#9ca3af;text-align:center">
@@ -260,9 +267,8 @@ ${jsTag}
 
 function runtimeHrefs(skinner) {
   const base = String(skinner.cdnBase || '').trim().replace(/\/+$/, '')
-  return base
-    ? { cssHref: `${base}/${RUNTIME_CSS_FILE}`, jsHref: `${base}/${RUNTIME_JS_FILE}` }
-    : { cssHref: RUNTIME_CSS_FILE, jsHref: RUNTIME_JS_FILE }
+  // No CDN URL: buildPage inlines the runtime.
+  return base ? { cssHref: `${base}/${RUNTIME_CSS_FILE}`, jsHref: `${base}/${RUNTIME_JS_FILE}` } : {}
 }
 
 function currentSkinnerState(state) {

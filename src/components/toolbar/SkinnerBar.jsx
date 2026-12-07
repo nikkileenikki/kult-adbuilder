@@ -147,7 +147,7 @@ export default function SkinnerBar() {
               type="url"
               value={sk.cdnBase || ''}
               onChange={(e) => updateSkinner({ cdnBase: e.target.value.trim() })}
-              placeholder="Empty: use the copies in the ZIP"
+              placeholder="Empty: built into index.html"
               className="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white w-80"
               aria-label="Runtime CDN URL"
             />
@@ -158,7 +158,8 @@ export default function SkinnerBar() {
           <span />
           <span className="text-gray-500">
             The ZIP always includes <code>{RUNTIME_JS_FILE}</code> and <code>{RUNTIME_CSS_FILE}</code>. Upload them to your CDN,
-            then enter the folder URL here and index.html will load them from there.
+            then enter the folder URL here and index.html will load them from there (falling back to the ZIP's copies if the CDN
+            doesn't have them). Left empty, the runtime is built into index.html.
           </span>
         </div>
       )}
