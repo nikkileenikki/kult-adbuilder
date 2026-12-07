@@ -15,9 +15,9 @@ import {
   buildElementsHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
-import { resolveAnchor, allSurfaces, sideFit, skinnerClickTagCount, activeSurfaceDefs, MAX_CLICK_TAGS } from './skinner.js'
+import { resolveAnchor, allSurfaces, sideFit, skinnerClickTagCount, activeSurfaceDefs, MAX_CLICK_TAGS, IPAD_OF } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v2'
+export const RUNTIME_VERSION = 'v3'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -27,7 +27,8 @@ const PANEL = {
   ipad: { id: 'ktTopIpad', cls: 'kt-band kt-top kt-top-ipad' },
   left: { id: 'ktLeft', cls: 'kt-side kt-left' },
   right: { id: 'ktRight', cls: 'kt-side kt-right' },
-  bottom: { id: 'ktBottom', cls: 'kt-band kt-bottom' },
+  bottom: { id: 'ktBottom', cls: 'kt-band kt-bottom kt-bottom-desktop' },
+  bottomIpad: { id: 'ktBottomIpad', cls: 'kt-band kt-bottom kt-bottom-ipad' },
 }
 
 export const SKINNER_RUNTIME_CSS = `/* Kult skinner runtime ${RUNTIME_VERSION} — shared by every skinner; see exportSkinner.js */
@@ -36,8 +37,8 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 .kt-panel{position:relative;overflow:hidden;opacity:0;cursor:pointer}
 .kt-stage{position:absolute;left:0;top:0;transform-origin:0 0}
 .kt-band{width:100%;max-width:var(--kt-content-w,1280px);margin:0 auto;height:250px;z-index:10}
-.kt-top-ipad{display:none}
-@media only screen and (max-width:1024px){.kt-top-desktop{display:none}.kt-top-ipad{display:block}}
+.kt-top-ipad,.kt-bottom-ipad{display:none}
+@media only screen and (max-width:1024px){.kt-top-desktop,.kt-bottom-desktop{display:none}.kt-top-ipad,.kt-bottom-ipad{display:block}}
 .kt-side{position:fixed;top:0;height:100%;width:var(--kt-side-w,0px);z-index:40}
 .kt-left{left:var(--kt-side-margin,0px)}
 .kt-right{right:var(--kt-side-margin,0px)}
@@ -170,8 +171,21 @@ export function surfaceHTML(def, surface, fit = 'pin') {
 
 const activeDefs = activeSurfaceDefs
 
+const hasLayers = (surf) => (surf?.elements || []).some((e) => e.visible !== false)
+
+// The panels exported: an iPad panel left empty is dropped, and its desktop panel is
+// then shown at every width (it loses its "-desktop" class, which hides it on iPad).
+function exportDefs(skinner, surfaces) {
+  return activeDefs(skinner).filter((d) => !Object.values(IPAD_OF).includes(d.key) || hasLayers(surfaces[d.key]))
+}
+function panelClass(key, defs) {
+  const cls = PANEL[key].cls
+  const ipad = IPAD_OF[key]
+  return ipad && !defs.some((d) => d.key === ipad) ? cls.replace(/ kt-(top|bottom)-desktop/, '') : cls
+}
+
 function buildPage({ skinner, surfaces, bannerName, animDuration, animLoop, preview, cssHref, jsHref }) {
-  const defs = activeDefs(skinner)
+  const defs = exportDefs(skinner, surfaces)
   const all = defs.flatMap((d) => surfaces[d.key]?.elements || [])
   const allSorted = [...all].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))
   const clickTags = skinner.clickTags || {}
@@ -182,7 +196,7 @@ function buildPage({ skinner, surfaces, bannerName, animDuration, animLoop, prev
     // A side following the screen height is kept against the page: the left panel's
     // design hugs its right edge, the right panel's its left edge.
     const fit = d.kind === 'side' ? ` data-fit="${sideFit(skinner)}" data-align="${d.key === 'left' ? 'right' : 'left'}"` : ''
-    return `<div class="kt-panel ${p.cls}" id="${p.id}" data-click="${n}">
+    return `<div class="kt-panel ${panelClass(d.key, defs)}" id="${p.id}" data-click="${n}">
   <div class="kt-stage" data-w="${d.w}" data-h="${d.h}" data-kind="${d.kind}"${fit} style="width:${d.w}px;height:${d.h}px">
     ${surfaceHTML(d, surfaces[d.key] || {}, sideFit(skinner))}
   </div>

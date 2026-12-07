@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
-import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, skinnerClickTagCount, MAX_CLICK_TAGS } from '../../utils/skinner.js'
+import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, skinnerClickTagCount, MAX_CLICK_TAGS, COPY_SOURCES, surfaceDef } from '../../utils/skinner.js'
 import { RUNTIME_JS_FILE, RUNTIME_CSS_FILE, downloadSkinnerRuntime } from '../../utils/exportSkinner.js'
 
 // Shown under the toolbar while editing a skinner: one tab per panel (the canvas edits
@@ -42,14 +42,15 @@ export default function SkinnerBar() {
     requestAnimationFrame(() => fit(d.w, d.h))
   }
   const toggleBottom = (on) => {
-    if (!on && sk.surface === 'bottom') go(SKINNER_SURFACES[0])
+    if (!on && surfaceDef(sk.surface)?.optional) go(SKINNER_SURFACES[0])
     updateSkinner({ hasBottom: on })
   }
   const copyFrom = (from) => {
     const n = surfaces[from]?.elements?.length || 0
     const here = surfaces[sk.surface]?.elements?.length || 0
-    if (!n) { alert(`The ${from} panel has no layers to copy.`); return }
-    if (here && !confirm(`Replace the ${here} layer(s) on this panel with a copy of the ${from} panel?`)) return
+    const label = surfaceDef(from)?.label || from
+    if (!n) { alert(`The ${label} panel has no layers to copy.`); return }
+    if (here && !confirm(`Replace the ${here} layer(s) on this panel with a copy of the ${label} panel?`)) return
     copySurface(from, sk.surface)
   }
 
@@ -75,20 +76,21 @@ export default function SkinnerBar() {
             </button>
           )
         })}
-        <label className="flex items-center gap-1.5 ml-1 text-gray-300 cursor-pointer" title="Add a bottom banner at the end of the page">
+        <label className="flex items-center gap-1.5 ml-1 text-gray-300 cursor-pointer" title="Add bottom banners (desktop and iPad) at the end of the page">
           <input type="checkbox" checked={!!sk.hasBottom} onChange={(e) => toggleBottom(e.target.checked)} className="w-3.5 h-3.5" />
-          Bottom panel
+          Bottom panels
         </label>
-        {(sk.surface === 'left' || sk.surface === 'right') && (
+        {(COPY_SOURCES[sk.surface] || []).filter((k) => tabs.some((t) => t.key === k)).map((k) => (
           <button
-            onClick={() => copyFrom(sk.surface === 'left' ? 'right' : 'left')}
+            key={k}
+            onClick={() => copyFrom(k)}
             className="ml-1 px-2 py-1 rounded bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700"
-            title="Replace this panel with a copy of the other side, to start from the same design"
+            title={`Replace this panel with a copy of the ${surfaceDef(k).label} panel, to start from the same design`}
           >
             <i className="fa-solid fa-copy mr-1" style={{ fontSize: 10 }} />
-            Copy from {sk.surface === 'left' ? 'Right' : 'Left'}
+            Copy from {surfaceDef(k).label}
           </button>
-        )}
+        ))}
         {(sk.surface === 'left' || sk.surface === 'right') && <span className="ml-1">{fitSelect}</span>}
         <span className="text-gray-500 ml-1 truncate">{current?.w}×{current?.h} · {current?.hint}</span>
         <button
