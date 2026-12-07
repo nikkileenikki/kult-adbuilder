@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useCanvasStore } from '../../store/canvasStore.js'
 import { useUiStore } from '../../store/uiStore.js'
-import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, sideFit, surfaceDef } from '../../utils/skinner.js'
+import { SKINNER_SURFACES, switchSurface, updateSkinner, copySurface, allSurfaces, surfaceDef } from '../../utils/skinner.js'
 import { RUNTIME_JS_FILE, RUNTIME_CSS_FILE, downloadSkinnerRuntime } from '../../utils/exportSkinner.js'
 import ColorInput from '../common/ColorInput.jsx'
 
@@ -15,20 +15,6 @@ export default function SkinnerBar() {
   if (!sk) return null
   const surfaces = allSurfaces(state)
   const tabs = SKINNER_SURFACES.filter((d) => !d.optional || sk.hasBottom)
-  const fitMode = sideFit(sk)
-  const fitSelect = (
-    <select
-      value={fitMode}
-      onChange={(e) => updateSkinner({ sideFit: e.target.value })}
-      aria-label="Side panel height"
-      title="How the side panels fit the space beside the page"
-      className="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-gray-200"
-    >
-      <option value="pin">Side: scale to the panel width (pin layers)</option>
-      <option value="height">Side: scale the artwork to the screen height</option>
-    </select>
-  )
-
   const fit = (w, h) => {
     const vp = document.getElementById('canvas-viewport')
     if (!vp) return
@@ -93,7 +79,6 @@ export default function SkinnerBar() {
             </option>
           ))}
         </select>
-        {(sk.surface === 'left' || sk.surface === 'right') && <span className="ml-1">{fitSelect}</span>}
         <button
           onClick={() => setShowSettings((v) => !v)}
           aria-expanded={showSettings}
@@ -105,18 +90,6 @@ export default function SkinnerBar() {
 
       {showSettings && (
         <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center max-w-3xl" data-skinner-settings>
-          <span className="text-gray-400">Clicks</span>
-          <span className="text-gray-500">
-            Add Clickthrough layers to the panels (pin them with Stretch to cover a whole panel). The manifest's click tag count
-            follows the highest Click Index used.
-          </span>
-          <span className="text-gray-400">Widths</span>
-          <span className="text-gray-500">
-            Layers are responsive: they scale with their panel. To keep a layer at its design size, cropped on narrower
-            screens instead of shrinking, select it and set <b>Width</b> to <b>Fixed</b>.
-          </span>
-          <span className="text-gray-400">Side panels</span>
-          <div>{fitSelect}</div>
           <span className="text-gray-400">Page background</span>
           <div className="flex items-center gap-2">
             <ColorInput

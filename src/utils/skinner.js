@@ -32,16 +32,10 @@ export const surfaceDef = (key) => SKINNER_SURFACES.find((s) => s.key === key)
 const MAX_CLICK_TAGS = 99
 const clampTag = (n) => Math.max(1, Math.min(MAX_CLICK_TAGS, Math.round(Number(n) || 1)))
 
-// How the side panels handle the space beside the page:
-//  'pin'    — scaled to the panel's width; each layer pinned to its top, middle or bottom
-//  'height' — the whole design scales with the screen height; the stage takes the
-//             panel's width, so layers keep to the page's edge or stretch across it
-// Top and bottom panels always scale to their width. Whether a layer keeps its design
-// size instead (cropped rather than shrunk) is set per layer: skinStretchX 'fixed'.
-// (Panel-wide crop modes, sideFit 'crop' / bandFit 'crop', were replaced by that.)
-export const sideFit = (skinner) => (skinner?.sideFit === 'height' ? 'height' : 'pin')
-// The fit mode a panel uses (its data-fit in the export).
-export const surfaceFit = (skinner, def) => (def.kind === 'band' ? 'scale' : sideFit(skinner))
+// Every panel scales its design to its width (the stage); how each layer reacts is set
+// per layer (see resolveWidth / resolveHeight). Panel-wide fit modes (sideFit,
+// bandFit) were replaced by those and are dropped by normalizeSkinner.
+export const surfaceFit = () => 'scale'
 
 // The panels that make up the skinner, in page order.
 export const activeSurfaceDefs = (skinner) =>
@@ -61,9 +55,9 @@ export function normalizeSkinner(sk) {
   const surfaces = { ...(sk.surfaces || {}) }
   for (const d of SKINNER_SURFACES) if (!surfaces[d.key]) surfaces[d.key] = { elements: [], groups: [] }
   // Panel click tags (clickTags / clickTagCount) were dropped for clickthrough layers.
-  // Panel-wide crop modes were replaced by per-layer "Fixed" width.
-  const { clickTags, clickTagCount, bandFit, ...rest } = sk
-  return { ...rest, sideFit: rest.sideFit === 'height' ? 'height' : 'pin', surfaces }
+  // Panel-wide fit modes were replaced by each layer's Width and Height.
+  const { clickTags, clickTagCount, bandFit, sideFit, ...rest } = sk // eslint-disable-line no-unused-vars
+  return { ...rest, surfaces }
 }
 
 export function newSkinner() {
@@ -75,28 +69,47 @@ export function newSkinner() {
     // into index.html.
     cdnBase: '',
     pageBackground: '',
-    sideFit: 'pin',
     surfaces: Object.fromEntries(SKINNER_SURFACES.map((s) => [s.key, { elements: [], groups: [] }])),
   }
 }
 
-// Where a layer is pinned in its panel. Panels are scaled to their width, so their
-// height in design pixels changes with the browser (side panels are as tall as the
-// window; a top/bottom band gets taller in design terms as it narrows): each layer keeps
-// its distance from the panel's top, middle or bottom, or with 'stretch' spans the
-// panel's height (for backgrounds, so they always fill it). 'auto' picks from where the
-// layer sits on the design: the bottom layer covering the whole design is a background
-// → stretch; otherwise top third → top, bottom third → bottom, else middle.
-export const PIN_OPTIONS = ['auto', 'top', 'middle', 'bottom', 'stretch']
-export function resolveAnchor(el, surfaceH, { w, elements } = {}) {
+// How a layer sits in its panel. Every panel scales its design to its width, so the
+// panel's height in design px changes with the browser (side panels are as tall as the
+// window; a top/bottom band gets taller in design terms as it narrows).
+//
+// Pin (el.skinAnchor): which edge of the panel it keeps its distance from vertically —
+// 'top', 'middle' or 'bottom'; 'auto' picks from where it sits on the design (top
+// third → top, bottom third → bottom, else middle). (A legacy 'stretch' pin is read
+// as Height: Stretch.)
+export const PIN_OPTIONS = ['auto', 'top', 'middle', 'bottom']
+export function resolveAnchor(el, surfaceH) {
   const a = el.skinAnchor
-  if (a === 'top' || a === 'middle' || a === 'bottom' || a === 'stretch') return a
-  if (isBackground(el, surfaceH, { w, elements })) return 'stretch'
+  if (a === 'top' || a === 'middle' || a === 'bottom') return a
   const y = Number(el.y) || 0, eh = Number(el.height) || 0
   const center = y + eh / 2
   if (center < surfaceH / 3) return 'top'
   if (center > (surfaceH * 2) / 3) return 'bottom'
   return 'middle'
+}
+
+// Width (el.skinStretchX) and Height (el.skinHeight), each:
+//  'responsive' — scales with the panel (its width)
+//  'fixed'      — keeps its design size on screen, never scaled: horizontally centred
+//                 on a top/bottom panel and kept to the page's edge on a side panel,
+//                 so a narrower panel crops it rather than shrinking it
+//  'stretch'    — fills the panel, keeping its margins on either side
+// Unset: responsive, except that the panel's background (its bottom layer covering the
+// whole design) stretches to the panel's height so it always fills it.
+export const SIZE_OPTIONS = ['responsive', 'fixed', 'stretch']
+const sizeMode = (v) => (v === 'fixed' || v === 'stretch' || v === 'responsive' ? v : null)
+export function resolveWidth(el) {
+  return sizeMode(el.skinStretchX) || 'responsive'
+}
+export function resolveHeight(el, surfaceH, ctx = {}) {
+  const m = sizeMode(el.skinHeight)
+  if (m) return m
+  if (el.skinAnchor === 'stretch') return 'stretch'
+  return isBackground(el, surfaceH, ctx) ? 'stretch' : 'responsive'
 }
 
 // The panel's background: its bottom layer, covering the whole design (not text).
@@ -107,34 +120,6 @@ function isBackground(el, surfaceH, { w, elements } = {}) {
   const lowest = elements.filter((e) => e.visible !== false).reduce((m, e) => ((e.zIndex || 0) < (m.zIndex || 0) ? e : m), el)
   return lowest.id === el.id
 }
-
-// A layer's width behaviour, el.skinStretchX:
-//  unset     — responsive: scales with its panel (and the background, where the panel's
-//              width varies in design px, stretches across it — see resolveStretchX)
-//  'fixed'   — keeps its design size on screen, never scaled: a top/bottom layer stays
-//              centred and a side layer keeps to the page's edge, so a narrower panel
-//              crops it instead of shrinking it
-//  'stretch' — fills the panel's width, keeping its left and right margins (only side
-//              panels following the screen height change width in design px)
-export const STRETCH_X_OPTIONS = ['auto', 'fixed', 'stretch']
-export const isFixedWidth = (el) => el.skinStretchX === 'fixed'
-// Whether a layer stretches across the panel's width.
-export function resolveStretchX(el, surfaceH, ctx = {}) {
-  if (el.skinStretchX === 'stretch') return true
-  if (el.skinStretchX === 'fixed') return false
-  return isBackground(el, surfaceH, ctx)
-}
-
-// Whether layers on this surface are pinned vertically: not on side panels scaling the
-// whole design with the screen height.
-export const surfacePins = (skinner, key) => {
-  const def = surfaceDef(key)
-  if (!def) return false
-  return def.kind === 'band' || sideFit(skinner) !== 'height'
-}
-// Whether the panel's width changes in design px, so "Stretch" has an effect: only side
-// panels following the screen height.
-export const surfaceWidthVaries = (skinner, key) => surfaceDef(key)?.kind === 'side' && sideFit(skinner) === 'height'
 
 // All surfaces with the active one's live layers folded in.
 export function allSurfaces(state = useCanvasStore.getState()) {
