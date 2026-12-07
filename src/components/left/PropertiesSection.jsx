@@ -8,7 +8,7 @@ import VideoProperties from '../properties/VideoProperties.jsx'
 import ClickthroughProperties from '../properties/ClickthroughProperties.jsx'
 import InvisibleProperties from '../properties/InvisibleProperties.jsx'
 import AlignPad from '../properties/AlignPad.jsx'
-import { resolveAnchor, resolveStretchX, surfacePins, surfaceWidthVaries, PIN_OPTIONS, STRETCH_X_OPTIONS } from '../../utils/skinner.js'
+import { resolveAnchor, resolveWidth, resolveHeight, PIN_OPTIONS, SIZE_OPTIONS } from '../../utils/skinner.js'
 
 export default function PropertiesSection() {
   const { elements, selectedId, updateElement, canvasHeight, canvasWidth, skinner } = useCanvasStore()
@@ -118,76 +118,51 @@ export default function PropertiesSection() {
 
         <AlignPad el={el} save={save} />
 
-        {skinner && surfacePins(skinner, skinner.surface) && (
-          // A panel's height (in design px) changes with the browser, so a layer is
-          // pinned to its top, middle or bottom, or stretched to its height, rather than
-          // kept at its exact y (see skinner.js resolveAnchor and exportSkinner.js).
-          <Field label="Pin to panel (height)">
-            {/* Five labelled buttons overflowed the 224px panel; icons in an even grid
-                fit, with the name in the tooltip and in the hint below. */}
-            <div className="grid grid-cols-5 gap-1" role="group" aria-label="Pin to panel">
-              {PIN_OPTIONS.map((a) => {
-                const active = (el.skinAnchor || 'auto') === a
-                const name = a[0].toUpperCase() + a.slice(1)
-                return (
-                  <button
-                    key={a}
-                    type="button"
-                    aria-pressed={active}
-                    aria-label={name}
-                    title={PIN_TITLES[a]}
-                    onClick={() => save({ skinAnchor: a })}
-                    className={`min-w-0 h-7 flex items-center justify-center rounded border ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
-                  >
-                    {a === 'auto'
-                      ? <span className="text-[10px] font-semibold">Auto</span>
-                      : <i className={`fa-solid ${PIN_ICONS[a]}`} style={{ fontSize: 12 }} />}
-                  </button>
-                )
-              })}
-            </div>
-            <p className="text-[11px] text-gray-500 mt-1">
-              <PinHint el={el} pinned={resolveAnchor(el, canvasHeight, { w: canvasWidth, elements })} />
-            </p>
-          </Field>
-        )}
-
         {skinner && (() => {
-          // Width: responsive (scales with the panel), fixed (keeps its design size,
-          // cropped by a narrower panel) or stretched across the panel. Stretch only
-          // does something where the panel's width varies in design px (side panels
-          // following the screen height), so it is offered there, or when already set.
-          const choice = el.skinStretchX || 'auto'
-          const on = resolveStretchX(el, canvasHeight, { w: canvasWidth, elements })
-          const live = surfaceWidthVaries(skinner, skinner.surface)
-          const opts = STRETCH_X_OPTIONS.filter((a) => a !== 'stretch' || live || choice === 'stretch')
+          // Every panel scales its design to its width; each layer keeps to the panel's
+          // top, middle or bottom, and is responsive, fixed or stretched in each
+          // direction (see skinner.js resolveAnchor / resolveWidth / resolveHeight).
+          const pin = PIN_OPTIONS.includes(el.skinAnchor) ? el.skinAnchor : 'auto'
+          const pinned = resolveAnchor(el, canvasHeight)
+          const wm = resolveWidth(el)
+          const hm = resolveHeight(el, canvasHeight, { w: canvasWidth, elements })
           const side = skinner.surface === 'left' || skinner.surface === 'right'
-          return (
-            <Field label="Width">
-              <div className={`grid gap-1 ${opts.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Width">
-                {opts.map((a) => (
-                  <button
-                    key={a}
-                    type="button"
-                    aria-pressed={choice === a}
-                    title={STRETCH_X_TITLES[a]}
-                    onClick={() => save({ skinStretchX: a === 'auto' ? undefined : a })}
-                    className={`min-w-0 h-7 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold ${choice === a ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`}
-                  >
-                    {a === 'stretch' && <i className="fa-solid fa-arrows-left-right" style={{ fontSize: 11 }} />}
-                    {STRETCH_X_LABELS[a]}
+          const btn = (active) => `min-w-0 h-7 px-0.5 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold tracking-tight overflow-hidden ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`
+          const sizeRow = (label, key, mode) => (
+            <Field label={label}>
+              <div className="grid grid-cols-[1.35fr_1fr_1fr] gap-1" role="group" aria-label={label}>
+                {SIZE_OPTIONS.map((a) => (
+                  <button key={a} type="button" aria-pressed={mode === a} title={SIZE_TITLES[a]} onClick={() => save({ [key]: a })} className={btn(mode === a)}>
+                    {SIZE_LABELS[a]}
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-gray-500 mt-1">
-                {choice === 'fixed'
-                  ? `Keeps its design size on every screen; ${side ? 'kept to the page\'s edge, the outer edge is cropped' : 'kept centred, cropped left and right'} when the panel is narrower.`
-                  : choice === 'stretch'
-                    ? 'Fills the panel\'s width, keeping its left and right margins.'
-                    : `Scales with the panel${on && live ? ', and stretches to fill its width (the full-size bottom layer is the background)' : ''}.`}
-                {choice === 'stretch' && !live && ' Only side panels following the screen height change width.'}
-              </p>
             </Field>
+          )
+          return (
+            <>
+              <Field label="Pin to panel">
+                <div className="grid grid-cols-4 gap-1" role="group" aria-label="Pin to panel">
+                  {PIN_OPTIONS.map((a) => {
+                    const name = a[0].toUpperCase() + a.slice(1)
+                    return (
+                      <button key={a} type="button" aria-pressed={pin === a} aria-label={name} title={PIN_TITLES[a]} onClick={() => save({ skinAnchor: a })} className={btn(pin === a)}>
+                        {a === 'auto' ? 'Auto' : <i className={`fa-solid ${PIN_ICONS[a]}`} style={{ fontSize: 12 }} />}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">
+                  {pin === 'auto' ? `Auto: ${pinned}, from where it sits. ` : ''}
+                  {hm === 'stretch' ? 'Not used while Height is Stretch.' : `Keeps its distance from the panel's ${pinned}.`}
+                </p>
+              </Field>
+              {sizeRow('Width', 'skinStretchX', wm)}
+              {sizeRow('Height', 'skinHeight', hm)}
+              <p className="text-[11px] text-gray-500 -mt-1" data-size-hint>
+                {SIZE_HINT(wm, hm, side, !el.skinHeight && hm === 'stretch' && el.skinAnchor !== 'stretch')}
+              </p>
+            </>
           )
         })()}
 
@@ -260,30 +235,22 @@ export function SelectInput({ value, onChange, children }) {
   )
 }
 
-const STRETCH_X_LABELS = { auto: 'Responsive', fixed: 'Fixed', stretch: 'Stretch' }
-const STRETCH_X_TITLES = {
-  auto: 'Responsive — scales with the panel',
+const SIZE_LABELS = { responsive: 'Responsive', fixed: 'Fixed', stretch: 'Stretch' }
+const SIZE_TITLES = {
+  responsive: 'Responsive — scales with the panel',
   fixed: 'Fixed — keeps its design size; cropped instead of shrinking on narrower screens',
-  stretch: 'Stretch — fills the panel width (backgrounds)',
+  stretch: 'Stretch — stretches with the panel, keeping its share of it',
 }
-const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line', stretch: 'fa-arrows-up-down' }
+function SIZE_HINT(wm, hm, side, autoBg) {
+  const say = (dim, m) => (m === 'responsive' ? `${dim} scales with the panel` : m === 'fixed' ? `${dim} keeps its design size` : `${dim} stretches with the panel`)
+  const crop = wm === 'fixed' ? (side ? ' It keeps to the page\'s edge; the outer edge is cropped when the panel is narrower.' : ' It stays centred, cropped left and right when the panel is narrower.') : ''
+  return `${say('Width', wm)}; ${say('height', hm)}${autoBg ? ' (the full-size bottom layer is the background)' : ''}.${crop}`
+}
+const PIN_ICONS = { top: 'fa-arrows-up-to-line', middle: 'fa-grip-lines', bottom: 'fa-arrows-down-to-line' }
 const PIN_TITLES = {
   auto: 'Auto — picked from where the layer sits',
   top: 'Top — keeps its distance from the panel top',
   middle: 'Middle — stays centred on the panel',
   bottom: 'Bottom — keeps its distance from the panel bottom',
-  stretch: 'Stretch — fills the panel height (backgrounds)',
 }
 
-function PinHint({ el, pinned }) {
-  const auto = (el.skinAnchor || 'auto') === 'auto'
-  return (
-    <>
-      {!auto ? `${pinned[0].toUpperCase() + pinned.slice(1)}. ` : ''}
-      {auto ? `Auto: ${pinned}${pinned === 'stretch' ? ' (the full-size bottom layer is the background)' : ', from where it sits'}. ` : ''}
-      {pinned === 'stretch'
-        ? 'Fills the panel\'s height, keeping its top and bottom margins.'
-        : `Keeps its distance from the panel's ${pinned} as the panel's height changes.`}
-    </>
-  )
-}
