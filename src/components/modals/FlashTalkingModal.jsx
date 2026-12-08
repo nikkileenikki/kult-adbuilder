@@ -16,7 +16,7 @@ function Modal({ children }) {
   )
 }
 
-export default function FlashTalkingModal({ onClose, bannerName, politeLoad, activeTemplate }) {
+export default function FlashTalkingModal({ onClose, bannerName, politeLoad, sto, activeTemplate }) {
   const { token } = useAuthStore()
   const { elements, groups, canvasWidth, canvasHeight, animStopPoints, animDuration, animLoop, skinner } = useCanvasStore()
   const { ftLibrary } = useUiStore()
@@ -32,7 +32,7 @@ export default function FlashTalkingModal({ onClose, bannerName, politeLoad, act
       const filename = `${bannerName || 'banner'}.zip`
       const blob = skinner
         ? await buildSkinnerZipBlob(useCanvasStore.getState(), { bannerName })
-        : await buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
+        : await buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop })
       const form = new FormData()
       form.append('file', blob, filename)
       form.append('filename', filename)

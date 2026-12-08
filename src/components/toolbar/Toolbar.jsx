@@ -49,6 +49,10 @@ export default function Toolbar() {
   useEffect(() => {
     localStorage.setItem('kult-adbuilder-politeLoad', String(politeLoad))
   }, [politeLoad])
+  // STO (site takeover): export the banner on a dimmer with a close button, for the
+  // KULT interstitial loader. Off by default and not remembered, so a normal banner is
+  // never exported as an STO by accident.
+  const [sto, setSto] = useState(false)
 
   // canvasWidth/canvasHeight are persisted (IndexedDB) and hydrate asynchronously after
   // mount, so sizeValue's '300x250' initial default was stale until the user touched the
@@ -145,7 +149,7 @@ export default function Toolbar() {
   const handleExportZip = async () => {
     setMenuOpen(false)
     if (skinner) { await exportSkinnerZip(useCanvasStore.getState(), { bannerName }); return }
-    await exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
+    await exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop })
   }
 
   const handleSave = () => {
@@ -330,6 +334,21 @@ export default function Toolbar() {
                 />
                 <span>Polite Load</span>
               </label>
+              {!skinner && (
+                <label
+                  className="w-full flex items-center px-4 py-2 hover:bg-gray-700 cursor-pointer select-none text-gray-200"
+                  title="Site takeover: the banner centred on a dimmer with a close button, for the KULT interstitial loader (blurs the page behind it)."
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <input
+                    type="checkbox" checked={sto}
+                    onChange={(e) => setSto(e.target.checked)}
+                    aria-label="STO"
+                    className="mr-3 w-4 h-4 text-blue-600"
+                  />
+                  <span>STO (dimmer + close)</span>
+                </label>
+              )}
               <MenuItem icon="fa-file-zipper" iconClass="text-green-400" label="Export as ZIP" onClick={handleExportZip} />
               <MenuItem
                 icon="fa-video"
@@ -423,6 +442,7 @@ export default function Toolbar() {
           onClose={() => setShowPublish(false)}
           bannerName={bannerName}
           politeLoad={politeLoad}
+          sto={sto}
           activeTemplate={activeTemplate}
         />
       )}
