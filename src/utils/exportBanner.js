@@ -492,12 +492,12 @@ function jsStr(value) {
   return JSON.stringify(String(value ?? '')).replace(/</g, '\\u003c')
 }
 
-export async function buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop }) {
-  return _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
+export async function buildBannerZipBlob({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop }) {
+  return _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop })
 }
 
-export async function exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop }) {
-  const blob = await _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop })
+export async function exportBannerZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop }) {
+  const blob = await _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -520,9 +520,43 @@ function substituteTemplateTokens(activeTemplate) {
   }
 }
 
+// STO: the page fills the loader's frame; .container-holder dims it, the banner sits
+// centred in it, and the close button sits in the frame's top-right corner.
+const STO_CSS = () => `html,body{width:100%;height:100%;overflow:hidden;background:transparent}
+    .container-holder{position:absolute;inset:0;overflow:hidden;background:rgba(0,0,0,.7)}
+    .container{left:0;right:0;top:0;bottom:0;margin:auto;cursor:pointer}
+    .close-btn{position:absolute;top:10px;right:10px;z-index:10;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.65);cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .close-btn::before,.close-btn::after{content:"";position:absolute;top:50%;left:50%;width:14px;height:2px;margin:-1px 0 0 -7px;background:#fff;border-radius:1px}
+    .close-btn::before{transform:rotate(45deg)}
+    .close-btn::after{transform:rotate(-45deg)}
+    .close-btn:hover{background:rgba(0,0,0,.85)}
+    .close-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}`
+
+// STO: talks to the KULT interstitial loader on the publisher page — blur the page
+// behind the ad on load, and on close remove the blur, fade out, then ask to be closed.
+const STO_JS = `  var BLUR_PX = 8; // page blur behind the ad, drawn by the KULT loader
+  function toLoader(msg) {
+    try { window.top.postMessage(msg, "*"); } catch (e) {}
+  }
+  function ktStoClose() {
+    toLoader({ type: "kultInterstitialBlur", px: 0 });
+    gsap.to('.container-holder', { opacity: 0, duration: 0.3, onComplete: function () { toLoader("kult:interstitial:close"); } });
+  }
+  function ktStoInit() {
+    toLoader({ type: "kultInterstitialBlur", px: BLUR_PX });
+    var btn = document.querySelector('.close-btn');
+    if (btn) btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation(); // never let it reach a clickTag
+      ktStoClose();
+    });
+  }
+
+`
+
 // Builds the exported index.html as a string. Used for both the real ZIP export and the
 // live canvas preview (which skips the base64->file swap since there's no zip to reference).
-async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, customHtml, customJs, customCss, imageFiles, inlineTemplateCss, animStopPoints, animDuration, animLoop }) {
+async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, customHtml, customJs, customCss, imageFiles, inlineTemplateCss, animStopPoints, animDuration, animLoop }) {
   const sorted = [...elements].sort((a, b) => a.zIndex - b.zIndex)
   const elementsHTML = buildElementsHTML(sorted, groups)
   const animJS = buildAnimationJS(sorted, animStopPoints, animDuration, animLoop)
@@ -542,6 +576,10 @@ async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerN
   const bodyHTML = isAdvanced ? customHtml : elementsHTML
   const jqueryTag = isAdvanced ? '\n  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js"><\/script>' : ''
   const containerOpacity = isAdvanced ? 1 : 0
+  // STO (site takeover / interstitial): the banner centred on a dimmer that fills the
+  // KULT loader's frame, with a close button (see STO_CSS / STO_JS). Not for advanced
+  // templates, whose markup is their own.
+  const isSto = !!sto && !isAdvanced
 
   // Fetch template CSS if a template is active — inlined for preview, or returned for the zip writer to save as a file
   let templateCssTag = ''
@@ -579,8 +617,8 @@ async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerN
 
   const presetCss = isAdvanced ? '' : `
     *{margin:0;padding:0;box-sizing:border-box}
-    body{width:${canvasWidth}px;height:${canvasHeight}px;overflow:hidden;background:#fff;border:1px solid #000;box-sizing:border-box;position:relative}
-    #container{position:relative;width:100%;height:100%;overflow:hidden;opacity:${containerOpacity}}
+    ${isSto ? STO_CSS() : `body{width:${canvasWidth}px;height:${canvasHeight}px;overflow:hidden;background:#fff;border:1px solid #000;box-sizing:border-box;position:relative}`}
+    #container{position:${isSto ? 'absolute' : 'relative'};width:${isSto ? `${canvasWidth}px` : '100%'};height:${isSto ? `${canvasHeight}px` : '100%'};overflow:hidden;opacity:${containerOpacity}}
     .loader{position:absolute;width:15px;height:15px;border-radius:50%;left:calc(50% - 7px);top:calc(50% - 7px);animation:l5 1s infinite linear alternate;z-index:9999}
     @keyframes l5{
       0%  {box-shadow:20px 0 #333,-20px 0 rgba(0,0,0,0.1);background:#333}
@@ -599,9 +637,9 @@ async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerN
   </style>${templateCssTag}${customCssTag}
 </head>
 <body>${isAdvanced ? '' : '\n  <script src="https://cdn.flashtalking.com/frameworks/js/api/2/10/html5API.js"><\/script>\n  <div class="loader"></div>'}
-  <div id="container">
+${isSto ? '  <div class="container-holder">\n' : ''}  <div id="container"${isSto ? ' class="container"' : ''}>
     ${bodyHTML}
-  </div>${jqueryTag}
+  </div>${isSto ? '\n  <button class="close-btn" type="button" aria-label="Close advertisement"></button>\n  </div>' : ''}${jqueryTag}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"><\/script>
   <script>
   ${isAdvanced ? customJs : `${politeLoadFn}var tl;
@@ -609,7 +647,7 @@ async function _buildHTML({ elements, groups, canvasWidth, canvasHeight, bannerN
   var ktStopFired = {};
   function ktMarkStopsUpTo(t) { ktStops.forEach(function(sp) { ktStopFired[sp] = sp <= t; }); }
   function ktLoopTime(t) { return tl.totalTime() - tl.time() + t; }
-  function init() {
+${isSto ? STO_JS : ''}  function init() {${isSto ? '\n    ktStoInit();' : ''}
     addEvent();
   }
 
@@ -641,7 +679,7 @@ ${videoCueJS}
   return { html, templateCss }
 }
 
-async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate, animStopPoints, animDuration, animLoop }) {
+async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate, animStopPoints, animDuration, animLoop }) {
   const zip = new JSZip()
 
   // Extract base64 images into root folder
@@ -675,7 +713,7 @@ async function _buildZip({ elements, groups, canvasWidth, canvasHeight, bannerNa
   })
 
   const { html, templateCss } = await _buildHTML({
-    elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, activeTemplate,
+    elements, groups, canvasWidth, canvasHeight, bannerName, politeLoad, sto, activeTemplate,
     customHtml, customJs, customCss, imageFiles, inlineTemplateCss: false, animStopPoints, animDuration, animLoop,
   })
   const sorted = [...elements].sort((a, b) => a.zIndex - b.zIndex)
