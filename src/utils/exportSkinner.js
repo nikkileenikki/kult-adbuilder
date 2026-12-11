@@ -115,6 +115,8 @@ const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 //                   multiplied by the stage's --kt-inv. Horizontally it keeps its
 //                   distance from the panel's left, centre or right (resolveAnchorX), so
 //                   a narrower panel crops it from the other side(s).
+//    Responsive may have a maximum on-screen width / height (skinMaxW / skinMaxH);
+//    see layerGeometry.
 //    Fixed in both directions, the layer is scaled by --kt-inv instead (the CSS
 //    "scale" property, about its centre, separate from the transform that rotation and
 //    animations use), so text and everything else in it keeps its design size too.
@@ -138,7 +140,7 @@ export function surfaceHTML(def, surface) {
     if (!el.visible) return
     const { wm, hm } = modes(el)
     const v = resolveAnchor(el, def.h)
-    if (wm === 'responsive' && hm === 'responsive' && v === 'top') return
+    if (wm === 'responsive' && hm === 'responsive' && v === 'top' && !maxSize(el).mw && !maxSize(el).mh) return
     const re = new RegExp(`(id="${reEscape(el.id)}"[^>]*?style=")position:absolute;left:${reEscape(el.x)}px;top:${reEscape(el.y)}px;width:${reEscape(el.width)}px;height:${reEscape(el.height)}px;`)
     if (!re.test(html)) throw new Error(`Couldn't lay out layer ${el.id} on the ${def.label} panel.`)
     html = html.replace(re, (_, head) => `${head}position:absolute;${layerGeometry(def, v, wm, hm, el)}`)
@@ -194,8 +196,45 @@ function layerGeometry(def, v, wm, hm, el) {
       middle: `top:${len('50%', 0, y - def.h / 2 + half(h), half(h))};`,
     }[v] + `height:${fixLen(h)};`
   }
+  // Responsive with a maximum on-screen size (el.skinMaxW / el.skinMaxH, px): it scales
+  // with the panel until it reaches that size.
+  const { mw: mwSet, mh: mhSet } = maxSize(el)
+  const mw = wm === 'responsive' ? mwSet : 0, mh = hm === 'responsive' ? mhSet : 0
+  // Which edge a capped layer keeps: the page's edge on a side panel, else its centre.
+  const keepX = def.key === 'left' ? 'right' : def.key === 'right' ? 'left' : 'center'
+  if ((mw || mh) && wm === 'responsive' && hm === 'responsive') {
+    // Both responsive: one factor for the whole layer (proportions and text kept),
+    // scaled about its centre, then moved back so its kept edges stay put.
+    const terms = ['1']
+    if (mw && w) terms.push(`${num(mw / w)} * var(--kt-inv)`)
+    if (mh && h) terms.push(`${num(mh / h)} * var(--kt-inv)`)
+    const f = `min(${terms.join(', ')})`
+    const shift = (d, sign) => (sign ? `calc(${num(sign * d / 2)}px * (1 - ${f}))` : '0px')
+    const tx = shift(w, keepX === 'right' ? 1 : keepX === 'left' ? -1 : 0)
+    const ty = shift(h, v === 'top' ? -1 : v === 'bottom' ? 1 : 0)
+    return `${horiz}${vert}scale:${f};translate:${tx} ${ty};`
+  }
+  if (mw) {
+    const cw = `min(${w}px, calc(${mw}px * var(--kt-inv)))`
+    horiz = keepX === 'right' ? `left:auto;right:${num(right)}px;width:${cw};`
+      : keepX === 'left' ? `left:${x}px;width:${cw};`
+      : `left:calc(${num(x + w / 2)}px - ${cw} / 2);width:${cw};`
+  }
+  if (mh) {
+    const ch = `min(${h}px, calc(${mh}px * var(--kt-inv)))`
+    vert = {
+      top: `top:${y}px;height:${ch};`,
+      bottom: `top:auto;bottom:${num(below)}px;height:${ch};`,
+      middle: `top:calc(50% + ${num(y + h / 2 - def.h / 2)}px - ${ch} / 2);height:${ch};`,
+    }[v]
+  }
   return `${horiz}${vert}${both ? 'scale:var(--kt-inv);' : ''}`
 }
+
+const maxSize = (el) => ({
+  mw: Math.max(0, Math.round(Number(el.skinMaxW) || 0)),
+  mh: Math.max(0, Math.round(Number(el.skinMaxH) || 0)),
+})
 
 const activeDefs = activeSurfaceDefs
 
