@@ -12,7 +12,7 @@
 
 import JSZip from 'jszip'
 import {
-  buildElementsHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
+  buildElementsHTML, buildElementHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
 import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, allSurfaces, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
@@ -143,7 +143,19 @@ export function surfaceHTML(def, surface) {
     if (wm === 'responsive' && hm === 'responsive' && v === 'top' && !maxSize(el).mw && !maxSize(el).mh) return
     const re = new RegExp(`(id="${reEscape(el.id)}"[^>]*?style=")position:absolute;left:${reEscape(el.x)}px;top:${reEscape(el.y)}px;width:${reEscape(el.width)}px;height:${reEscape(el.height)}px;`)
     if (!re.test(html)) throw new Error(`Couldn't lay out layer ${el.id} on the ${def.label} panel.`)
-    html = html.replace(re, (_, head) => `${head}position:absolute;${layerGeometry(def, v, wm, hm, el)}`)
+    const geom = layerGeometry(def, v, wm, hm, el)
+    if (!/(^|;)(scale|translate):/.test(geom)) {
+      html = html.replace(re, (_, head) => `${head}position:absolute;${geom}`)
+      return
+    }
+    // A layer scaled with the CSS scale / translate properties is wrapped in a box that
+    // carries them: GSAP clears those properties on any element it animates (folding
+    // them into its transform once, so they'd stop following the panel), and the
+    // layer's own transform stays free for its rotation and animations.
+    const outer = buildElementHTML(el)
+    if (!outer || !html.includes(outer)) throw new Error(`Couldn't lay out layer ${el.id} on the ${def.label} panel.`)
+    const inner = outer.replace(re, (_, head) => `${head}position:absolute;left:0px;top:0px;width:100%;height:100%;`)
+    html = html.replace(outer, () => `<div class="kt-fit" style="position:absolute;${geom}z-index:${Number(el.zIndex) || 0};">${inner}</div>`)
   })
   return html
 }
