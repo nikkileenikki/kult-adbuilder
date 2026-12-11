@@ -126,6 +126,24 @@ export default function PropertiesSection() {
           const wm = resolveWidth(el)
           const hm = resolveHeight(el, canvasHeight, { w: canvasWidth, elements })
           const btn = (active) => `min-w-0 h-7 px-0.5 flex items-center justify-center gap-1 rounded border text-[10px] font-semibold tracking-tight overflow-hidden ${active ? 'bg-pink-600/30 border-pink-500 text-pink-100' : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'}`
+          // Side panels grow from 150 to 600px wide, so a responsive layer can be capped
+          // at a size on screen (px; empty = no limit).
+          const side = skinner.surface === 'left' || skinner.surface === 'right'
+          const maxRow = (label, key, design) => (
+            <Field label={label}>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number" min={1} step={1}
+                  value={el[key] ?? ''}
+                  placeholder="No limit"
+                  aria-label={label}
+                  onChange={(e) => { const n = Math.round(Number(e.target.value)); save({ [key]: e.target.value === '' || !(n > 0) ? undefined : n }) }}
+                  className="w-24 bg-gray-800 rounded px-2 py-1 text-sm text-white border border-gray-700"
+                />
+                <span className="text-[11px] text-gray-500">px on screen (design {Math.round(design)})</span>
+              </div>
+            </Field>
+          )
           const sizeRow = (label, key, mode) => (
             <Field label={label}>
               <div className="grid grid-cols-[1.35fr_1fr_1fr] gap-1" role="group" aria-label={label}>
@@ -168,7 +186,9 @@ export default function PropertiesSection() {
                 </Field>
               )}
               {sizeRow('Width', 'skinStretchX', wm)}
+              {side && wm === 'responsive' && maxRow('Max width', 'skinMaxW', el.width)}
               {sizeRow('Height', 'skinHeight', hm)}
+              {side && hm === 'responsive' && maxRow('Max height', 'skinMaxH', el.height)}
               <p className="text-[11px] text-gray-500 -mt-1" data-size-hint>
                 {SIZE_HINT(wm, hm, resolveAnchorX(el, surfaceDef(skinner.surface)), !el.skinHeight && hm === 'stretch' && el.skinAnchor !== 'stretch')}
               </p>
