@@ -17,7 +17,7 @@ import {
 } from './exportBanner.js'
 import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, resolveMaxSize, allSurfaces, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v9'
+export const RUNTIME_VERSION = 'v10'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -58,6 +58,8 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 // in each direction (see surfaceHTML). Each stage gets --kt-inv (1 / its scale), which
 // fixed layers use to undo the scale.
 // Panels have no click of their own: clicks come from clickthrough layers.
+// On start the runtime posts { type: "kultSkinBottom", hasBottom, height: 250 } to
+// window.top, for the KULT skin loader to reserve room for a bottom panel or not.
 export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€” shared by every skinner; see exportSkinner.js */
 (function () {
   var CONTENT_W = 1280, MIN_SIDE = 150, MAX_SIDE = 600;
@@ -92,7 +94,15 @@ export const SKINNER_RUNTIME_JS = `/* Kult skinner runtime ${RUNTIME_VERSION} â€
       .fromTo(q('.kt-side'), { opacity: 0 }, { opacity: 1, duration: 0.55 }, '-=0.4')
       .fromTo(q('.kt-bottom'), { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, '-=0.3');
   }
+  // Tell the KULT skin loader on the publisher page whether this skinner has a bottom
+  // panel, so it only reserves room for one when there is one:
+  //   { type: "kultSkinBottom", hasBottom: true|false, height: 250 }
+  function tellLoader() {
+    var msg = { type: 'kultSkinBottom', hasBottom: !!document.querySelector('.kt-bottom'), height: 250 };
+    try { window.top.postMessage(msg, '*'); } catch (e) {}
+  }
   function init() {
+    tellLoader();
     layout();
     entrance();
     if (typeof window.ktSkinnerAd === 'function') window.ktSkinnerAd();
