@@ -15,9 +15,9 @@ import {
   buildElementsHTML, buildElementHTML, buildAnimationJS, buildClickTagJS, buildTrackingJS, buildHoverEffectJS,
   buildVideoCueJS, buildManifestJS, escapeHtml,
 } from './exportBanner.js'
-import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, allSurfaces, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
+import { resolveAnchor, resolveAnchorX, resolveWidth, resolveHeight, resolveMaxSize, allSurfaces, skinnerClickTagCount, activeSurfaceDefs, IPAD_OF } from './skinner.js'
 
-export const RUNTIME_VERSION = 'v8'
+export const RUNTIME_VERSION = 'v9'
 export const RUNTIME_JS_FILE = `kult-skinner-${RUNTIME_VERSION}.js`
 export const RUNTIME_CSS_FILE = `kult-skinner-${RUNTIME_VERSION}.css`
 
@@ -39,7 +39,7 @@ body{margin:0;padding:0 var(--kt-pad,0px);min-height:100vh;position:relative;box
 .kt-band{width:100%;max-width:var(--kt-content-w,1280px);margin:0 auto;height:250px;z-index:10}
 .kt-top-ipad,.kt-bottom-ipad{display:none}
 @media only screen and (max-width:1024px){.kt-top-desktop,.kt-bottom-desktop{display:none}.kt-top-ipad,.kt-bottom-ipad{display:block}}
-.kt-side{position:fixed;top:0;height:100%;width:var(--kt-side-w,0px);z-index:40}
+.kt-side{position:fixed;top:0;height:100%;width:calc(var(--kt-side-w,0px) + 1px);z-index:40}
 .kt-left{left:var(--kt-side-margin,0px)}
 .kt-right{right:var(--kt-side-margin,0px)}
 .kt-no-sides .kt-side{display:none}
@@ -140,10 +140,11 @@ export function surfaceHTML(def, surface) {
     if (!el.visible) return
     const { wm, hm } = modes(el)
     const v = resolveAnchor(el, def.h)
-    if (wm === 'responsive' && hm === 'responsive' && v === 'top' && !maxSize(el).mw && !maxSize(el).mh) return
+    const mx = resolveMaxSize(el, def, ctx)
+    if (wm === 'responsive' && hm === 'responsive' && v === 'top' && !mx.mw && !mx.mh) return
     const re = new RegExp(`(id="${reEscape(el.id)}"[^>]*?style=")position:absolute;left:${reEscape(el.x)}px;top:${reEscape(el.y)}px;width:${reEscape(el.width)}px;height:${reEscape(el.height)}px;`)
     if (!re.test(html)) throw new Error(`Couldn't lay out layer ${el.id} on the ${def.label} panel.`)
-    const geom = layerGeometry(def, v, wm, hm, el)
+    const geom = layerGeometry(def, v, wm, hm, el, mx)
     if (!/(^|;)(scale|translate):/.test(geom)) {
       html = html.replace(re, (_, head) => `${head}position:absolute;${geom}`)
       return
@@ -172,7 +173,7 @@ function len(base, px, invPx, minus = 0) {
   return parts.length <= 1 && !num(minus) && !out.includes('var(') ? out : `calc(${out})`
 }
 
-function layerGeometry(def, v, wm, hm, el) {
+function layerGeometry(def, v, wm, hm, el, mx = { mw: 0, mh: 0 }) {
   const x = Number(el.x) || 0, y = Number(el.y) || 0
   const w = Number(el.width) || 0, h = Number(el.height) || 0
   const right = def.w - (x + w), below = def.h - (y + h)
@@ -210,7 +211,7 @@ function layerGeometry(def, v, wm, hm, el) {
   }
   // Responsive with a maximum on-screen size (el.skinMaxW / el.skinMaxH, px): it scales
   // with the panel until it reaches that size.
-  const { mw: mwSet, mh: mhSet } = maxSize(el)
+  const { mw: mwSet, mh: mhSet } = mx
   const mw = wm === 'responsive' ? mwSet : 0, mh = hm === 'responsive' ? mhSet : 0
   // Which edge a capped layer keeps: the page's edge on a side panel, else its centre.
   const keepX = def.key === 'left' ? 'right' : def.key === 'right' ? 'left' : 'center'
@@ -243,10 +244,6 @@ function layerGeometry(def, v, wm, hm, el) {
   return `${horiz}${vert}${both ? 'scale:var(--kt-inv);' : ''}`
 }
 
-const maxSize = (el) => ({
-  mw: Math.max(0, Math.round(Number(el.skinMaxW) || 0)),
-  mh: Math.max(0, Math.round(Number(el.skinMaxH) || 0)),
-})
 
 const activeDefs = activeSurfaceDefs
 

@@ -124,6 +124,20 @@ export function resolveHeight(el, surfaceH, ctx = {}) {
   return isBackground(el, surfaceH, ctx) ? 'stretch' : 'responsive'
 }
 
+// A responsive layer's maximum on-screen size on a side panel (px; 0 = no limit).
+// el.skinMaxW / el.skinMaxH: a number, 0 for no limit, or unset for the default —
+// for the width, the layer's design width (so it never grows past its design size as
+// the panel widens), except for the panel's background, which always fills it; for
+// the height, no limit.
+export function resolveMaxSize(el, def, ctx = {}) {
+  if (def?.kind !== 'side') return { mw: 0, mh: 0 }
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0))
+  const set = (v) => v !== undefined && v !== null && v !== ''
+  const mw = set(el.skinMaxW) ? n(el.skinMaxW) : (isBackground(el, def.h, ctx) ? 0 : n(el.width))
+  const mh = set(el.skinMaxH) ? n(el.skinMaxH) : 0
+  return { mw, mh }
+}
+
 // The panel's background: its bottom layer, covering the whole design (not text).
 function isBackground(el, surfaceH, { w, elements } = {}) {
   if (!w || !elements || el.type === 'text') return false
