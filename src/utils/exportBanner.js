@@ -60,7 +60,7 @@ function buildElementCSS(el) {
   return styles.join(';')
 }
 
-function buildElementHTML(el) {
+export function buildElementHTML(el) {
   if (!el.visible) return ''
   const css = buildElementCSS(el)
   const id = el.id
